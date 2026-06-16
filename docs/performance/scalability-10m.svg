@@ -1,0 +1,171 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="1180" viewBox="0 0 1320 1180">
+<style>text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;fill:#1f2933}.title{font-size:24px;font-weight:700}.subtitle{font-size:14px;fill:#596575}.axis{font-size:13px;font-weight:600}.tick{font-size:12px;fill:#687484}.legend{font-size:13px;fill:#29313a}</style>
+<rect width="100%" height="100%" fill="white" />
+<text x="46" y="34" class="title">Karma scalability test up to 10M keys</text>
+<text x="46" y="58" class="subtitle">one in-process cluster, 7 buckets/key, WAL=false, seed/read batch=10000/10000, total runtime=172.3s</text>
+<text x="46" y="60" class="axis">Throughput</text>
+<line x1="96" y1="352.0" x2="1272" y2="352.0" stroke="#e8ebef" />
+<text x="84" y="356.0" text-anchor="end" class="tick">0/s</text>
+<line x1="96" y1="298.0" x2="1272" y2="298.0" stroke="#e8ebef" />
+<text x="84" y="302.0" text-anchor="end" class="tick">1M/s</text>
+<line x1="96" y1="244.0" x2="1272" y2="244.0" stroke="#e8ebef" />
+<text x="84" y="248.0" text-anchor="end" class="tick">2M/s</text>
+<line x1="96" y1="190.0" x2="1272" y2="190.0" stroke="#e8ebef" />
+<text x="84" y="194.0" text-anchor="end" class="tick">3M/s</text>
+<line x1="96" y1="136.0" x2="1272" y2="136.0" stroke="#e8ebef" />
+<text x="84" y="140.0" text-anchor="end" class="tick">4M/s</text>
+<line x1="96" y1="82.0" x2="1272" y2="82.0" stroke="#e8ebef" />
+<text x="84" y="86.0" text-anchor="end" class="tick">5M/s</text>
+<line x1="96.0" y1="82" x2="96.0" y2="352" stroke="#f1f3f5" />
+<text x="96.0" y="377" text-anchor="middle" class="tick">250k</text>
+<line x1="317.0" y1="82" x2="317.0" y2="352" stroke="#f1f3f5" />
+<text x="317.0" y="377" text-anchor="middle" class="tick">500k</text>
+<line x1="537.9" y1="82" x2="537.9" y2="352" stroke="#f1f3f5" />
+<text x="537.9" y="377" text-anchor="middle" class="tick">1M</text>
+<line x1="758.9" y1="82" x2="758.9" y2="352" stroke="#f1f3f5" />
+<text x="758.9" y="377" text-anchor="middle" class="tick">2M</text>
+<line x1="1051.0" y1="82" x2="1051.0" y2="352" stroke="#f1f3f5" />
+<text x="1051.0" y="377" text-anchor="middle" class="tick">5M</text>
+<line x1="1272.0" y1="82" x2="1272.0" y2="352" stroke="#f1f3f5" />
+<text x="1272.0" y="377" text-anchor="middle" class="tick">10M</text>
+<line x1="96" y1="352" x2="1272" y2="352" stroke="#29313a" />
+<line x1="96" y1="82" x2="96" y2="352" stroke="#29313a" />
+<polyline points="96.0,245.0 317.0,250.7 537.9,254.2 758.9,270.5 1051.0,274.7 1272.0,315.0" fill="none" stroke="#2f6fed" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
+<circle cx="96.0" cy="245.0" r="4.5" fill="white" stroke="#2f6fed" stroke-width="2"><title>seed_delta_items_per_sec: 1982073.00</title></circle>
+<circle cx="317.0" cy="250.7" r="4.5" fill="white" stroke="#2f6fed" stroke-width="2"><title>seed_delta_items_per_sec: 1876086.71</title></circle>
+<circle cx="537.9" cy="254.2" r="4.5" fill="white" stroke="#2f6fed" stroke-width="2"><title>seed_delta_items_per_sec: 1811031.69</title></circle>
+<circle cx="758.9" cy="270.5" r="4.5" fill="white" stroke="#2f6fed" stroke-width="2"><title>seed_delta_items_per_sec: 1509305.37</title></circle>
+<circle cx="1051.0" cy="274.7" r="4.5" fill="white" stroke="#2f6fed" stroke-width="2"><title>seed_delta_items_per_sec: 1431553.64</title></circle>
+<circle cx="1272.0" cy="315.0" r="4.5" fill="white" stroke="#2f6fed" stroke-width="2"><title>seed_delta_items_per_sec: 685269.54</title></circle>
+<polyline points="96.0,336.1 317.0,337.7 537.9,325.0 758.9,329.2 1051.0,331.8 1272.0,344.1" fill="none" stroke="#168a55" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
+<circle cx="96.0" cy="336.1" r="4.5" fill="white" stroke="#168a55" stroke-width="2"><title>single_sum_ops_sec: 294222.75</title></circle>
+<circle cx="317.0" cy="337.7" r="4.5" fill="white" stroke="#168a55" stroke-width="2"><title>single_sum_ops_sec: 264373.09</title></circle>
+<circle cx="537.9" cy="325.0" r="4.5" fill="white" stroke="#168a55" stroke-width="2"><title>single_sum_ops_sec: 500233.97</title></circle>
+<circle cx="758.9" cy="329.2" r="4.5" fill="white" stroke="#168a55" stroke-width="2"><title>single_sum_ops_sec: 422268.32</title></circle>
+<circle cx="1051.0" cy="331.8" r="4.5" fill="white" stroke="#168a55" stroke-width="2"><title>single_sum_ops_sec: 373994.60</title></circle>
+<circle cx="1272.0" cy="344.1" r="4.5" fill="white" stroke="#168a55" stroke-width="2"><title>single_sum_ops_sec: 146557.32</title></circle>
+<polyline points="96.0,337.6 317.0,337.8 537.9,343.4 758.9,330.3 1051.0,333.2 1272.0,336.7" fill="none" stroke="#c35a00" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
+<circle cx="96.0" cy="337.6" r="4.5" fill="white" stroke="#c35a00" stroke-width="2"><title>single_increment_ops_sec: 267167.16</title></circle>
+<circle cx="317.0" cy="337.8" r="4.5" fill="white" stroke="#c35a00" stroke-width="2"><title>single_increment_ops_sec: 262231.31</title></circle>
+<circle cx="537.9" cy="343.4" r="4.5" fill="white" stroke="#c35a00" stroke-width="2"><title>single_increment_ops_sec: 160011.31</title></circle>
+<circle cx="758.9" cy="330.3" r="4.5" fill="white" stroke="#c35a00" stroke-width="2"><title>single_increment_ops_sec: 401621.55</title></circle>
+<circle cx="1051.0" cy="333.2" r="4.5" fill="white" stroke="#c35a00" stroke-width="2"><title>single_increment_ops_sec: 347498.23</title></circle>
+<circle cx="1272.0" cy="336.7" r="4.5" fill="white" stroke="#c35a00" stroke-width="2"><title>single_increment_ops_sec: 283373.58</title></circle>
+<polyline points="96.0,261.0 317.0,266.1 537.9,265.6 758.9,284.0 1051.0,233.1 1272.0,260.5" fill="none" stroke="#8b43b5" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
+<circle cx="96.0" cy="261.0" r="4.5" fill="white" stroke="#8b43b5" stroke-width="2"><title>batch_sum_keys_per_sec: 1684760.53</title></circle>
+<circle cx="317.0" cy="266.1" r="4.5" fill="white" stroke="#8b43b5" stroke-width="2"><title>batch_sum_keys_per_sec: 1590824.44</title></circle>
+<circle cx="537.9" cy="265.6" r="4.5" fill="white" stroke="#8b43b5" stroke-width="2"><title>batch_sum_keys_per_sec: 1599883.42</title></circle>
+<circle cx="758.9" cy="284.0" r="4.5" fill="white" stroke="#8b43b5" stroke-width="2"><title>batch_sum_keys_per_sec: 1259264.25</title></circle>
+<circle cx="1051.0" cy="233.1" r="4.5" fill="white" stroke="#8b43b5" stroke-width="2"><title>batch_sum_keys_per_sec: 2202202.77</title></circle>
+<circle cx="1272.0" cy="260.5" r="4.5" fill="white" stroke="#8b43b5" stroke-width="2"><title>batch_sum_keys_per_sec: 1694726.75</title></circle>
+<line x1="112" y1="408" x2="140" y2="408" stroke="#2f6fed" stroke-width="4" stroke-linecap="round" />
+<text x="150" y="413" class="legend">delta batch_add items/s</text>
+<line x1="357" y1="408" x2="385" y2="408" stroke="#168a55" stroke-width="4" stroke-linecap="round" />
+<text x="395" y="413" class="legend">counter.sum ops/s</text>
+<line x1="602" y1="408" x2="630" y2="408" stroke="#c35a00" stroke-width="4" stroke-linecap="round" />
+<text x="640" y="413" class="legend">increment ops/s</text>
+<line x1="847" y1="408" x2="875" y2="408" stroke="#8b43b5" stroke-width="4" stroke-linecap="round" />
+<text x="885" y="413" class="legend">batch_sum keys/s</text>
+<text x="46" y="428" class="axis">Full-scan and snapshot duration</text>
+<line x1="96" y1="720.0" x2="1272" y2="720.0" stroke="#e8ebef" />
+<text x="84" y="724.0" text-anchor="end" class="tick">0ms</text>
+<line x1="96" y1="666.0" x2="1272" y2="666.0" stroke="#e8ebef" />
+<text x="84" y="670.0" text-anchor="end" class="tick">10s</text>
+<line x1="96" y1="612.0" x2="1272" y2="612.0" stroke="#e8ebef" />
+<text x="84" y="616.0" text-anchor="end" class="tick">20s</text>
+<line x1="96" y1="558.0" x2="1272" y2="558.0" stroke="#e8ebef" />
+<text x="84" y="562.0" text-anchor="end" class="tick">30s</text>
+<line x1="96" y1="504.0" x2="1272" y2="504.0" stroke="#e8ebef" />
+<text x="84" y="508.0" text-anchor="end" class="tick">40s</text>
+<line x1="96" y1="450.0" x2="1272" y2="450.0" stroke="#e8ebef" />
+<text x="84" y="454.0" text-anchor="end" class="tick">50s</text>
+<line x1="96.0" y1="450" x2="96.0" y2="720" stroke="#f1f3f5" />
+<text x="96.0" y="745" text-anchor="middle" class="tick">250k</text>
+<line x1="317.0" y1="450" x2="317.0" y2="720" stroke="#f1f3f5" />
+<text x="317.0" y="745" text-anchor="middle" class="tick">500k</text>
+<line x1="537.9" y1="450" x2="537.9" y2="720" stroke="#f1f3f5" />
+<text x="537.9" y="745" text-anchor="middle" class="tick">1M</text>
+<line x1="758.9" y1="450" x2="758.9" y2="720" stroke="#f1f3f5" />
+<text x="758.9" y="745" text-anchor="middle" class="tick">2M</text>
+<line x1="1051.0" y1="450" x2="1051.0" y2="720" stroke="#f1f3f5" />
+<text x="1051.0" y="745" text-anchor="middle" class="tick">5M</text>
+<line x1="1272.0" y1="450" x2="1272.0" y2="720" stroke="#f1f3f5" />
+<text x="1272.0" y="745" text-anchor="middle" class="tick">10M</text>
+<line x1="96" y1="720" x2="1272" y2="720" stroke="#29313a" />
+<line x1="96" y1="450" x2="96" y2="720" stroke="#29313a" />
+<polyline points="96.0,718.8 317.0,717.7 537.9,714.5 758.9,709.4 1051.0,684.0 1272.0,512.4" fill="none" stroke="#2f6fed" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
+<circle cx="96.0" cy="718.8" r="4.5" fill="white" stroke="#2f6fed" stroke-width="2"><title>tree_summary_ms: 217.65</title></circle>
+<circle cx="317.0" cy="717.7" r="4.5" fill="white" stroke="#2f6fed" stroke-width="2"><title>tree_summary_ms: 435.05</title></circle>
+<circle cx="537.9" cy="714.5" r="4.5" fill="white" stroke="#2f6fed" stroke-width="2"><title>tree_summary_ms: 1015.47</title></circle>
+<circle cx="758.9" cy="709.4" r="4.5" fill="white" stroke="#2f6fed" stroke-width="2"><title>tree_summary_ms: 1955.16</title></circle>
+<circle cx="1051.0" cy="684.0" r="4.5" fill="white" stroke="#2f6fed" stroke-width="2"><title>tree_summary_ms: 6660.35</title></circle>
+<circle cx="1272.0" cy="512.4" r="4.5" fill="white" stroke="#2f6fed" stroke-width="2"><title>tree_summary_ms: 38445.95</title></circle>
+<polyline points="96.0,719.4 317.0,718.8 537.9,717.5 758.9,714.8 1051.0,703.7 1272.0,637.3" fill="none" stroke="#c35a00" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
+<circle cx="96.0" cy="719.4" r="4.5" fill="white" stroke="#c35a00" stroke-width="2"><title>snapshot_ms: 108.21</title></circle>
+<circle cx="317.0" cy="718.8" r="4.5" fill="white" stroke="#c35a00" stroke-width="2"><title>snapshot_ms: 229.30</title></circle>
+<circle cx="537.9" cy="717.5" r="4.5" fill="white" stroke="#c35a00" stroke-width="2"><title>snapshot_ms: 465.32</title></circle>
+<circle cx="758.9" cy="714.8" r="4.5" fill="white" stroke="#c35a00" stroke-width="2"><title>snapshot_ms: 969.11</title></circle>
+<circle cx="1051.0" cy="703.7" r="4.5" fill="white" stroke="#c35a00" stroke-width="2"><title>snapshot_ms: 3026.65</title></circle>
+<circle cx="1272.0" cy="637.3" r="4.5" fill="white" stroke="#c35a00" stroke-width="2"><title>snapshot_ms: 15316.58</title></circle>
+<line x1="112" y1="776" x2="140" y2="776" stroke="#2f6fed" stroke-width="4" stroke-linecap="round" />
+<text x="150" y="781" class="legend">tree.summary full range</text>
+<line x1="422" y1="776" x2="450" y2="776" stroke="#c35a00" stroke-width="4" stroke-linecap="round" />
+<text x="460" y="781" class="legend">snapshot.create_all</text>
+<text x="46" y="796" class="axis">Memory footprint</text>
+<line x1="96" y1="1088.0" x2="1272" y2="1088.0" stroke="#e8ebef" />
+<text x="84" y="1092.0" text-anchor="end" class="tick">0MB</text>
+<line x1="96" y1="1034.0" x2="1272" y2="1034.0" stroke="#e8ebef" />
+<text x="84" y="1038.0" text-anchor="end" class="tick">2GB</text>
+<line x1="96" y1="980.0" x2="1272" y2="980.0" stroke="#e8ebef" />
+<text x="84" y="984.0" text-anchor="end" class="tick">4GB</text>
+<line x1="96" y1="926.0" x2="1272" y2="926.0" stroke="#e8ebef" />
+<text x="84" y="930.0" text-anchor="end" class="tick">6GB</text>
+<line x1="96" y1="872.0" x2="1272" y2="872.0" stroke="#e8ebef" />
+<text x="84" y="876.0" text-anchor="end" class="tick">8GB</text>
+<line x1="96" y1="818.0" x2="1272" y2="818.0" stroke="#e8ebef" />
+<text x="84" y="822.0" text-anchor="end" class="tick">10GB</text>
+<line x1="96.0" y1="818" x2="96.0" y2="1088" stroke="#f1f3f5" />
+<text x="96.0" y="1113" text-anchor="middle" class="tick">250k</text>
+<line x1="317.0" y1="818" x2="317.0" y2="1088" stroke="#f1f3f5" />
+<text x="317.0" y="1113" text-anchor="middle" class="tick">500k</text>
+<line x1="537.9" y1="818" x2="537.9" y2="1088" stroke="#f1f3f5" />
+<text x="537.9" y="1113" text-anchor="middle" class="tick">1M</text>
+<line x1="758.9" y1="818" x2="758.9" y2="1088" stroke="#f1f3f5" />
+<text x="758.9" y="1113" text-anchor="middle" class="tick">2M</text>
+<line x1="1051.0" y1="818" x2="1051.0" y2="1088" stroke="#f1f3f5" />
+<text x="1051.0" y="1113" text-anchor="middle" class="tick">5M</text>
+<line x1="1272.0" y1="818" x2="1272.0" y2="1088" stroke="#f1f3f5" />
+<text x="1272.0" y="1113" text-anchor="middle" class="tick">10M</text>
+<line x1="96" y1="1088" x2="1272" y2="1088" stroke="#29313a" />
+<line x1="96" y1="818" x2="96" y2="1088" stroke="#29313a" />
+<polyline points="96.0,1085.1 317.0,1081.9 537.9,1076.4 758.9,1064.6 1051.0,1026.2 1272.0,950.3" fill="none" stroke="#b45309" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
+<circle cx="96.0" cy="1085.1" r="4.5" fill="white" stroke="#b45309" stroke-width="2"><title>heap_after_reads_gb: 0.11GB</title></circle>
+<circle cx="317.0" cy="1081.9" r="4.5" fill="white" stroke="#b45309" stroke-width="2"><title>heap_after_reads_gb: 0.23GB</title></circle>
+<circle cx="537.9" cy="1076.4" r="4.5" fill="white" stroke="#b45309" stroke-width="2"><title>heap_after_reads_gb: 0.43GB</title></circle>
+<circle cx="758.9" cy="1064.6" r="4.5" fill="white" stroke="#b45309" stroke-width="2"><title>heap_after_reads_gb: 0.87GB</title></circle>
+<circle cx="1051.0" cy="1026.2" r="4.5" fill="white" stroke="#b45309" stroke-width="2"><title>heap_after_reads_gb: 2.29GB</title></circle>
+<circle cx="1272.0" cy="950.3" r="4.5" fill="white" stroke="#b45309" stroke-width="2"><title>heap_after_reads_gb: 5.10GB</title></circle>
+<polyline points="96.0,1086.0 317.0,1083.6 537.9,1079.6 758.9,1070.3 1051.0,1041.0 1272.0,980.5" fill="none" stroke="#0f766e" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
+<circle cx="96.0" cy="1086.0" r="4.5" fill="white" stroke="#0f766e" stroke-width="2"><title>live_after_reads_gb: 0.07GB</title></circle>
+<circle cx="317.0" cy="1083.6" r="4.5" fill="white" stroke="#0f766e" stroke-width="2"><title>live_after_reads_gb: 0.16GB</title></circle>
+<circle cx="537.9" cy="1079.6" r="4.5" fill="white" stroke="#0f766e" stroke-width="2"><title>live_after_reads_gb: 0.31GB</title></circle>
+<circle cx="758.9" cy="1070.3" r="4.5" fill="white" stroke="#0f766e" stroke-width="2"><title>live_after_reads_gb: 0.65GB</title></circle>
+<circle cx="1051.0" cy="1041.0" r="4.5" fill="white" stroke="#0f766e" stroke-width="2"><title>live_after_reads_gb: 1.74GB</title></circle>
+<circle cx="1272.0" cy="980.5" r="4.5" fill="white" stroke="#0f766e" stroke-width="2"><title>live_after_reads_gb: 3.98GB</title></circle>
+<polyline points="96.0,1083.8 317.0,1079.4 537.9,1071.4 758.9,1055.3 1051.0,995.4 1272.0,891.2" fill="none" stroke="#7c3aed" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" />
+<circle cx="96.0" cy="1083.8" r="4.5" fill="white" stroke="#7c3aed" stroke-width="2"><title>heap_after_snapshot_gb: 0.16GB</title></circle>
+<circle cx="317.0" cy="1079.4" r="4.5" fill="white" stroke="#7c3aed" stroke-width="2"><title>heap_after_snapshot_gb: 0.32GB</title></circle>
+<circle cx="537.9" cy="1071.4" r="4.5" fill="white" stroke="#7c3aed" stroke-width="2"><title>heap_after_snapshot_gb: 0.62GB</title></circle>
+<circle cx="758.9" cy="1055.3" r="4.5" fill="white" stroke="#7c3aed" stroke-width="2"><title>heap_after_snapshot_gb: 1.21GB</title></circle>
+<circle cx="1051.0" cy="995.4" r="4.5" fill="white" stroke="#7c3aed" stroke-width="2"><title>heap_after_snapshot_gb: 3.43GB</title></circle>
+<circle cx="1272.0" cy="891.2" r="4.5" fill="white" stroke="#7c3aed" stroke-width="2"><title>heap_after_snapshot_gb: 7.29GB</title></circle>
+<line x1="112" y1="1144" x2="140" y2="1144" stroke="#b45309" stroke-width="4" stroke-linecap="round" />
+<text x="150" y="1149" class="legend">GC heap after reads</text>
+<line x1="422" y1="1144" x2="450" y2="1144" stroke="#0f766e" stroke-width="4" stroke-linecap="round" />
+<text x="460" y="1149" class="legend">estimated live after reads</text>
+<line x1="732" y1="1144" x2="760" y2="1144" stroke="#7c3aed" stroke-width="4" stroke-linecap="round" />
+<text x="770" y="1149" class="legend">GC heap after snapshot</text>
+<text x="46" y="1136" class="axis">Snapshot size</text>
+<text x="170" y="1136" class="subtitle">250k: 15MB  500k: 29MB  1M: 59MB  2M: 118MB  5M: 296MB  10M: 591MB</text>
+<text x="684.0" y="1162" text-anchor="middle" class="axis">keys, log scale</text>
+</svg>

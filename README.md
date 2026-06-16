@@ -477,6 +477,26 @@ Additional local checks from the same run:
 * a 1,000,000-entry segmented WAL read a cold page from an indexed segment in
   83.23 ms versus 253.36 ms without the sidecar index.
 
+10M-key scalability checks from 2026-06-16 used one in-process cluster with 7
+daily buckets per key and `series.batch_add`/`counter.increment` through the
+public command layer. Heap values are `GC.stats` reserved heap after reads.
+
+| Keys | Data points | WAL | Heap after reads | `counter.increment` | `counter.batch_sum` | `tree.summary` | Snapshot |
+| ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1,000,000 | 7,000,000 | off | 0.43 GiB | 160,011 ops/sec | 1,599,883 keys/sec | 1.02 s | 0.47 s |
+| 5,000,000 | 35,000,000 | off | 2.29 GiB | 347,498 ops/sec | 2,202,203 keys/sec | 6.66 s | 3.03 s |
+| 10,000,000 | 70,000,000 | off | 5.10 GiB | 283,374 ops/sec | 1,694,727 keys/sec | 38.45 s | 15.32 s |
+| 10,000,000 | 70,000,000 | on, fsync off | 4.62 GiB | 34,306 ops/sec | 1,696,021 keys/sec | 27.93 s | 13.26 s |
+
+At 10,000,000 keys, the WAL-on run accumulated about 704 MiB of WAL before
+`snapshot.create_all`, then truncated the WAL after the snapshot. The main
+write-path finding is that persisted single increments are WAL-bound, while
+batched writes remained above 1M items/sec.
+
+![10M-key scalability checks](docs/performance/scalability-10m.svg)
+
+![10M-key WAL comparison](docs/performance/scalability-10m-wal-vs-off.svg)
+
 Reproduce the main checks:
 
 ```sh
