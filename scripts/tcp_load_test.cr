@@ -16,6 +16,8 @@ series = "links"
 bucket = 20260505_u64
 wal = true
 wal_fsync = false
+wal_batch_size = 1_024
+wal_batch_wait_microseconds = 0
 dump_dir = File.join(Dir.tempdir, "karma_tcp_load_test_#{Process.pid}")
 json_output = false
 
@@ -44,6 +46,8 @@ OptionParser.parse do |parser|
   parser.on("--bucket=yyyymmdd", "Bucket date (default: #{bucket})") { |value| bucket = value.to_u64 }
   parser.on("--wal=flag", "Enable WAL (default: #{wal})") { |value| wal = bool_flag(value) }
   parser.on("--wal-fsync=flag", "Fsync WAL writes (default: #{wal_fsync})") { |value| wal_fsync = bool_flag(value) }
+  parser.on("--wal-batch-size=count", "Maximum WAL entries flushed by one writer batch (default: #{wal_batch_size})") { |value| wal_batch_size = value.to_i }
+  parser.on("--wal-batch-wait-us=microseconds", "Maximum WAL writer wait for additional entries (default: #{wal_batch_wait_microseconds})") { |value| wal_batch_wait_microseconds = value.to_i }
   parser.on("--dump-dir=path", "Data directory (default: temp dir)") { |value| dump_dir = value }
   parser.on("--json", "Print JSON output") { json_output = true }
   parser.on("-h", "--help", "Show this help") do
@@ -57,6 +61,8 @@ raise "keys must be greater than 0" unless keys > 0
 raise "batch-size must be greater than 0" unless batch_size > 0
 raise "single-rounds must be >= 0" unless single_rounds >= 0
 raise "read-rounds must be >= 0" unless read_rounds >= 0
+raise "wal-batch-size must be greater than 0" unless wal_batch_size > 0
+raise "wal-batch-wait-us must be >= 0" unless wal_batch_wait_microseconds >= 0
 
 Karma.configure do |config|
   config.host = host
@@ -66,6 +72,8 @@ Karma.configure do |config|
   config.log = false
   config.wal = wal
   config.wal_fsync = wal_fsync
+  config.wal_batch_size = wal_batch_size
+  config.wal_batch_wait_microseconds = wal_batch_wait_microseconds
   config.query_timeout_ms = 0
   config.max_request_bytes = 64 * 1024 * 1024
   config.max_response_bytes = 64 * 1024 * 1024
@@ -214,23 +222,25 @@ end
 
 if json_output
   puts({
-    host:          host,
-    port:          port,
-    clients:       clients,
-    keys:          keys,
-    batch_size:    batch_size,
-    single_rounds: single_rounds,
-    read_rounds:   read_rounds,
-    series:        series,
-    bucket:        bucket,
-    wal:           wal,
-    wal_fsync:     wal_fsync,
-    dump_dir:      dump_dir,
-    results:       results,
+    host:                        host,
+    port:                        port,
+    clients:                     clients,
+    keys:                        keys,
+    batch_size:                  batch_size,
+    single_rounds:               single_rounds,
+    read_rounds:                 read_rounds,
+    series:                      series,
+    bucket:                      bucket,
+    wal:                         wal,
+    wal_fsync:                   wal_fsync,
+    wal_batch_size:              wal_batch_size,
+    wal_batch_wait_microseconds: wal_batch_wait_microseconds,
+    dump_dir:                    dump_dir,
+    results:                     results,
   }.to_json)
 else
   puts "Karma TCP load test"
-  puts "host=#{host} port=#{port} clients=#{clients} keys=#{keys} batch_size=#{batch_size} single_rounds=#{single_rounds} read_rounds=#{read_rounds} wal=#{wal} wal_fsync=#{wal_fsync}"
+  puts "host=#{host} port=#{port} clients=#{clients} keys=#{keys} batch_size=#{batch_size} single_rounds=#{single_rounds} read_rounds=#{read_rounds} wal=#{wal} wal_fsync=#{wal_fsync} wal_batch_size=#{wal_batch_size} wal_batch_wait_microseconds=#{wal_batch_wait_microseconds}"
   results.each do |result|
     puts "#{result[:name]}: operations=#{result[:operations]} requests=#{result[:requests]} duration_ms=#{result[:duration_ms].round(2)} per_second=#{result[:per_second].round(2)} p50_ms=#{result[:latency_p50_ms].round(4)} p95_ms=#{result[:latency_p95_ms].round(4)}"
   end

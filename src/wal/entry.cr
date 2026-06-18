@@ -106,17 +106,34 @@ module Karma
       end
     end
 
-    private def self.record_entry_offset(dump_dir : String, lsn : UInt64, offset : Int64, size : Int64) : Nil
+    private def self.record_entry_offsets(dump_dir : String, offsets : Array(Tuple(UInt64, Int64, Int64))) : Nil
+      return if offsets.empty?
+
       wal_path = path(dump_dir)
       @@entry_index_mutex.synchronize do
-        record_active_entry_offset_locked(wal_path, lsn, offset, size)
+        offsets.each do |lsn, offset, size|
+          record_active_entry_offset_locked(wal_path, lsn, offset, size)
+        end
 
         cached = @@entry_file_offsets[wal_path]?
-        if cached && cached[0] == offset
-          cached[1] << {lsn, offset}
-          store_entry_offsets_locked(wal_path, size, cached[1])
-        elsif cached
+        return if cached.nil?
+
+        expected_offset = cached[0]
+        cached_offsets = cached[1]
+        offsets.each do |lsn, offset, size|
+          if expected_offset != offset
+            delete_entry_offsets_locked(wal_path)
+            return
+          end
+
+          cached_offsets << {lsn, offset}
+          expected_offset = size
+        end
+
+        if expected_offset == cached[0]
           delete_entry_offsets_locked(wal_path)
+        else
+          store_entry_offsets_locked(wal_path, expected_offset, cached_offsets)
         end
       end
     end

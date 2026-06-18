@@ -18,6 +18,19 @@ module Karma
       end
     end
 
+    private def self.write_fast_increment_entry(io : IO, entry : FastIncrementEntry, lsn : UInt64) : Nil
+      JSON.build(io) do |json|
+        json.object do
+          json.field "v", 2
+          json.field "lsn", lsn
+          json.field "entry" do
+            write_fast_increment_command(json, entry)
+          end
+        end
+      end
+      io << '\n'
+    end
+
     private def self.write_command(json : JSON::Builder, directive : Commands::Directive) : Nil
       json.object do
         json.field "v", 2
@@ -121,6 +134,17 @@ module Karma
         end
       else
         raise Karma::Error.new("validation_error", "Cannot serialize #{directive.command} to WAL")
+      end
+    end
+
+    private def self.write_fast_increment_command(json : JSON::Builder, entry : FastIncrementEntry) : Nil
+      json.object do
+        json.field "v", 2
+        json.field "op", "counter.increment"
+        json.field "series", entry.series_name
+        json.field "key", entry.key
+        json.field "bucket", entry.bucket
+        json.field "value", entry.value
       end
     end
 

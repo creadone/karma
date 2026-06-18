@@ -266,10 +266,10 @@ module Karma
         Karma::State.synchronize_series(series_name) do
           tree = fast_tree(cluster, series_name)
           preflight_fast_increment_group(tree, jobs)
-          directives = jobs.map do |job|
-            Directive.new("increment", tree_name: series_name, key: job.key, date: job.bucket, value: job.value, protocol_version: Karma::Protocol::VERSION)
+          wal_entries = jobs.map do |job|
+            Karma::Wal::FastIncrementEntry.new(series_name, job.key, job.bucket, job.value)
           end
-          Karma::Wal.append(directives)
+          Karma::Wal.append_increments(wal_entries)
 
           tree = fast_tree_or_create(cluster, series_name)
           jobs.each do |job|

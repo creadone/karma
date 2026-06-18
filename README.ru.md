@@ -182,6 +182,25 @@ Karma 1.0 принимает только протокол v2:
 этот день из счетчика. Большие запросы должны укладываться в
 `--max-request-bytes`.
 
+### Клиентское micro-batching
+
+Для большого потока событий расхода лучше отправлять короткие клиентские пачки,
+а не отдельный `counter.increment` на каждое событие. Агрегируйте события по
+`series`, `key` и `bucket`, затем записывайте свернутые значения через
+`series.batch_add`:
+
+```json
+{"v":2,"op":"series.batch_add","series":"api_requests","items":[[42,20260505,37],[43,20260505,12]],"idempotency_key":"usage-offsets-1000-1499"}
+```
+
+Ограничивайте пачки числом элементов, временем ожидания и
+`--max-request-bytes`. Практичная стартовая точка - от нескольких сотен до
+нескольких тысяч элементов или короткий flush-таймер, затем настройка на
+production-like профиле задержек. Если пачка может быть повторена, передавайте
+стабильный `idempotency_key` из offset-ов источника, job id или другого
+устойчивого идентификатора пачки. Не повторяйте изменяющие записи без
+идемпотентности.
+
 ### Просмотр и обслуживание рядов
 
 ```json
@@ -503,6 +522,24 @@ socket.close
 вывод по пути записи: одиночный persisted `counter.increment` упирается в WAL,
 а пакетные записи остались выше 1M элементов/с.
 
+Локальный профиль group commit от 18 июня 2026 запускался через TCP load test:
+4 клиента, 100 000 одиночных increment, журнал включен, fsync выключен,
+`--wal-batch-size=1024`, менялся `--wal-batch-wait-us`. Ненулевое ожидание
+ухудшило этот синхронный горячий путь; оставляйте значение по умолчанию `0`,
+если production-like профиль не покажет обратное.
+
+| `--wal-batch-wait-us` | `tcp_single_increment` | Задержка p95 |
+| ---: | ---: | ---: |
+| 0 | 23 983 оп/с | 0.2088 мс |
+| 50 | 12 031 оп/с | 0.4113 мс |
+| 100 | 9 131 оп/с | 0.5158 мс |
+| 250 | 3 450 оп/с | 1.8682 мс |
+| 500 | 1 880 оп/с | 4.1590 мс |
+| 1000 | 992 оп/с | 7.1380 мс |
+
+Тот же путь с `--wal-batch-wait-us=0` и 300 000 одиночных increment показал
+около 22 842 оп/с с p95 0.2341 мс.
+
 ![Проверка масштабирования до 10M ключей](docs/performance/scalability-10m.svg)
 
 ![Сравнение WAL off/on до 10M ключей](docs/performance/scalability-10m-wal-vs-off.svg)
@@ -514,7 +551,12 @@ crystal build --release scripts/load_test.cr -o bin/karma_load_test
 bin/karma_load_test
 
 crystal build --release scripts/tcp_load_test.cr -o bin/karma_tcp_load_test
-bin/karma_tcp_load_test --clients=4 --wal=true --wal-fsync=false
+bin/karma_tcp_load_test \
+  --clients=4 \
+  --wal=true \
+  --wal-fsync=false \
+  --wal-batch-size=1024 \
+  --wal-batch-wait-us=0
 ```
 
 Остальные скрипты находятся в [scripts](scripts).
