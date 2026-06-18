@@ -493,6 +493,23 @@ At 10,000,000 keys, the WAL-on run accumulated about 704 MiB of WAL before
 write-path finding is that persisted single increments are WAL-bound, while
 batched writes remained above 1M items/sec.
 
+A local group-commit profile from 2026-06-18 used the TCP load test with 4
+clients, 100,000 single increments, WAL on, fsync off, `--wal-batch-size=1024`,
+and varied `--wal-batch-wait-us`. Non-zero wait hurt this synchronous hot path;
+keep the default `0` unless a production-like workload proves otherwise.
+
+| `--wal-batch-wait-us` | `tcp_single_increment` | p95 latency |
+| ---: | ---: | ---: |
+| 0 | 23,983 ops/sec | 0.2088 ms |
+| 50 | 12,031 ops/sec | 0.4113 ms |
+| 100 | 9,131 ops/sec | 0.5158 ms |
+| 250 | 3,450 ops/sec | 1.8682 ms |
+| 500 | 1,880 ops/sec | 4.1590 ms |
+| 1000 | 992 ops/sec | 7.1380 ms |
+
+The same code path with `--wal-batch-wait-us=0` and 300,000 single increments
+measured about 22,842 ops/sec with p95 latency of 0.2341 ms.
+
 ![10M-key scalability checks](docs/performance/scalability-10m.svg)
 
 ![10M-key WAL comparison](docs/performance/scalability-10m-wal-vs-off.svg)
@@ -504,7 +521,12 @@ crystal build --release scripts/load_test.cr -o bin/karma_load_test
 bin/karma_load_test
 
 crystal build --release scripts/tcp_load_test.cr -o bin/karma_tcp_load_test
-bin/karma_tcp_load_test --clients=4 --wal=true --wal-fsync=false
+bin/karma_tcp_load_test \
+  --clients=4 \
+  --wal=true \
+  --wal-fsync=false \
+  --wal-batch-size=1024 \
+  --wal-batch-wait-us=0
 ```
 
 More scripts are in [scripts](scripts).

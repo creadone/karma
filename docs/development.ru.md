@@ -441,9 +441,19 @@ bin/karma_tcp_load_test \
   --clients=4 \
   --wal=true \
   --wal-fsync=false \
+  --wal-batch-size=1024 \
+  --wal-batch-wait-us=0 \
   --series=api_requests \
   --bucket=20260606
 ```
+
+Для профилирования group commit меняйте `--wal-batch-wait-us` и сравнивайте
+throughput вместе с p95 latency. Локальная матрица от 18 июня 2026 для
+синхронных одиночных `counter.increment` через 4 TCP-клиента показала, что
+`0us` лучше ненулевых ожиданий: 100 000 increment дали около 23 983 оп/с и p95
+0.2088 мс при `0us`, но около 12 031 оп/с и p95 0.4113 мс уже при `50us`.
+Поэтому не увеличивайте `wal_batch_wait_microseconds` для горячего пути расхода
+лимитов без production-like проверки.
 
 WAL paging и sidecar-index:
 
