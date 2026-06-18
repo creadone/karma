@@ -1,6 +1,16 @@
 module Karma
   module Wal
-    class AppendJob
+    struct FastIncrementEntry
+      getter series_name : String
+      getter key : UInt64
+      getter bucket : UInt64
+      getter value : UInt64
+
+      def initialize(@series_name : String, @key : UInt64, @bucket : UInt64, @value : UInt64)
+      end
+    end
+
+    class DirectiveAppendJob
       getter directives : Array(Commands::Directive)
       getter dump_dir : String
       getter result : Channel(Exception?)
@@ -8,6 +18,17 @@ module Karma
       def initialize(@directives : Array(Commands::Directive), @dump_dir : String, @result : Channel(Exception?))
       end
     end
+
+    class FastIncrementAppendJob
+      getter entries : Array(FastIncrementEntry)
+      getter dump_dir : String
+      getter result : Channel(Exception?)
+
+      def initialize(@entries : Array(FastIncrementEntry), @dump_dir : String, @result : Channel(Exception?))
+      end
+    end
+
+    alias AppendJob = DirectiveAppendJob | FastIncrementAppendJob
 
     @@append_channel : Channel(AppendJob)?
     @@append_start_mutex = Mutex.new
@@ -23,7 +44,23 @@ module Karma
       dump_dir = File.expand_path(Karma.config.dump_dir)
       Dir.mkdir_p(dump_dir) unless Dir.exists?(dump_dir)
       result = Channel(Exception?).new(1)
-      append_channel.send(AppendJob.new(directives, dump_dir, result))
+      append_channel.send(DirectiveAppendJob.new(directives, dump_dir, result))
+
+      if error = result.receive
+        raise error
+      end
+
+      true
+    end
+
+    def self.append_increments(entries : Array(FastIncrementEntry)) : Bool
+      return true unless enabled?
+      return true if entries.empty?
+
+      dump_dir = File.expand_path(Karma.config.dump_dir)
+      Dir.mkdir_p(dump_dir) unless Dir.exists?(dump_dir)
+      result = Channel(Exception?).new(1)
+      append_channel.send(FastIncrementAppendJob.new(entries, dump_dir, result))
 
       if error = result.receive
         raise error
@@ -160,19 +197,33 @@ module Karma
         lsn = @@current_lsn
         offsets = [] of Tuple(UInt64, Int64, Int64)
         jobs.each do |job|
-          job.directives.each do |directive|
-            lsn += 1
-            offset = io.pos.to_i64
-            io.puts serialize(directive, lsn)
-            offsets << {lsn, offset, io.pos.to_i64}
+          case job
+          in DirectiveAppendJob
+            job.directives.each do |directive|
+              lsn += 1
+              offset = io.pos.to_i64
+              io.puts serialize(directive, lsn)
+              offsets << {lsn, offset, io.pos.to_i64}
+            end
+          in FastIncrementAppendJob
+            base_offset = io.pos.to_i64
+            buffer_offsets = [] of Tuple(UInt64, Int64, Int64)
+            buffer = String.build do |buffer_io|
+              job.entries.each do |entry|
+                lsn += 1
+                offset = buffer_io.bytesize.to_i64
+                write_fast_increment_entry(buffer_io, entry, lsn)
+                buffer_offsets << {lsn, base_offset + offset, base_offset + buffer_io.bytesize.to_i64}
+              end
+            end
+            io << buffer
+            offsets.concat(buffer_offsets)
           end
         end
 
         io.flush
         io.fsync if fsync?
-        offsets.each do |entry_lsn, offset, size|
-          record_entry_offset(dump_dir, entry_lsn, offset, size)
-        end
+        record_entry_offsets(dump_dir, offsets)
         @@current_lsn = lsn
       end
     end

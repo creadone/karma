@@ -73,6 +73,56 @@ describe Karma::Wal do
     end
   end
 
+  it "writes batched fast increments directly to WAL and replays them" do
+    dump_dir = File.expand_path(".spec_wal_fast_increment_direct_#{Time.local.to_unix_ms}")
+    Karma.configure do |c|
+      c.dump_dir = dump_dir
+      c.wal_batch_size = 64
+      c.wal_batch_wait_microseconds = 1_000
+    end
+    cluster = Karma::Cluster.new
+    done = Channel(Nil).new
+    writes = 64
+
+    writes.times do |index|
+      spawn do
+        response = Karma::Commands.call({
+          v:      2,
+          op:     "counter.increment",
+          series: "api_requests",
+          key:    index.to_u64,
+          bucket: 20260618_u64,
+          value:  2_u64,
+        }.to_json, cluster)
+        expect_success(response)
+        done.send(nil)
+      end
+    end
+
+    writes.times { done.receive }
+
+    lines = File.read_lines(Karma::Wal.path(dump_dir)).map { |line| JSON.parse(line) }
+    lines.size.should eq(writes)
+    lines.map { |line| line["lsn"].as_i }.should eq((1..writes).to_a)
+    lines.each do |line|
+      line["entry"]["v"].as_i.should eq(2)
+      line["entry"]["op"].as_s.should eq("counter.increment")
+      line["entry"]["series"].as_s.should eq("api_requests")
+      line["entry"]["bucket"].as_i.should eq(20260618)
+      line["entry"]["value"].as_i.should eq(2)
+    end
+
+    restored = Karma::Cluster.restore_with_wal(dump_dir)
+    writes.times do |index|
+      restored.get("api_requests").sum(index.to_u64).should eq(2_u64)
+    end
+  ensure
+    Karma.configure do |c|
+      c.wal_batch_size = 1_024
+      c.wal_batch_wait_microseconds = 0
+    end
+  end
+
   it "reads WAL entries after LSN with limit" do
     dump_dir = File.expand_path(".spec_wal_entries_after_#{Time.local.to_unix_ms}")
     Karma.configure { |c| c.dump_dir = dump_dir }
