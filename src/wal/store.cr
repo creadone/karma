@@ -60,9 +60,22 @@ module Karma
       dump_dir = File.expand_path(Karma.config.dump_dir)
       Dir.mkdir_p(dump_dir) unless Dir.exists?(dump_dir)
       result = Channel(Exception?).new(1)
+      {% if flag?(:karma_profile_fast_increment) %}
+        total_started = Time.monotonic
+        send_started = total_started
+      {% end %}
       append_channel.send(FastIncrementAppendJob.new(entries, dump_dir, result))
+      {% if flag?(:karma_profile_fast_increment) %}
+        Karma::FastIncrementProfile.record_timer("wal_channel_send", Karma::FastIncrementProfile.elapsed_ns(send_started))
+        result_started = Time.monotonic
+      {% end %}
 
-      if error = result.receive
+      error = result.receive
+      {% if flag?(:karma_profile_fast_increment) %}
+        Karma::FastIncrementProfile.record_timer("wal_result_wait", Karma::FastIncrementProfile.elapsed_ns(result_started))
+        Karma::FastIncrementProfile.record_timer("wal_total_wait", Karma::FastIncrementProfile.elapsed_ns(total_started))
+      {% end %}
+      if error
         raise error
       end
 
@@ -178,6 +191,10 @@ module Karma
     private def self.append_group(dump_dir : String, jobs : Array(AppendJob)) : Nil
       error : Exception? = nil
       begin
+        {% if flag?(:karma_profile_fast_increment) %}
+          Karma::FastIncrementProfile.record_size("wal_writer_batch_jobs", jobs.size)
+          Karma::FastIncrementProfile.record_size("wal_writer_batch_entries", append_group_entry_count(jobs))
+        {% end %}
         append_group_locked(dump_dir, jobs)
       rescue ex
         error = ex
@@ -186,13 +203,36 @@ module Karma
       jobs.each { |job| job.result.send(error) }
     end
 
+    private def self.append_group_entry_count(jobs : Array(AppendJob)) : Int32
+      jobs.sum(0) do |job|
+        case job
+        in DirectiveAppendJob
+          job.directives.size
+        in FastIncrementAppendJob
+          job.entries.size
+        end
+      end
+    end
+
     private def self.append_group_locked(dump_dir : String, jobs : Array(AppendJob)) : Nil
+      {% if flag?(:karma_profile_fast_increment) %}
+        lock_wait_started = Time.monotonic
+      {% end %}
       LSN_MUTEX.synchronize do
+        {% if flag?(:karma_profile_fast_increment) %}
+          Karma::FastIncrementProfile.record_timer("wal_lsn_mutex_wait", Karma::FastIncrementProfile.elapsed_ns(lock_wait_started))
+          locked_started = Time.monotonic
+          prepare_started = locked_started
+        {% end %}
         ensure_lsn_loaded(dump_dir)
         rotate_wal_if_needed(dump_dir)
 
         io = wal_io(dump_dir)
         io.seek(0, IO::Seek::End)
+        {% if flag?(:karma_profile_fast_increment) %}
+          Karma::FastIncrementProfile.record_timer("wal_prepare_io", Karma::FastIncrementProfile.elapsed_ns(prepare_started))
+          serialize_started = Time.monotonic
+        {% end %}
 
         lsn = @@current_lsn
         offsets = [] of Tuple(UInt64, Int64, Int64)
@@ -220,10 +260,22 @@ module Karma
             offsets.concat(buffer_offsets)
           end
         end
+        {% if flag?(:karma_profile_fast_increment) %}
+          Karma::FastIncrementProfile.record_timer("wal_serialize_write", Karma::FastIncrementProfile.elapsed_ns(serialize_started))
+          flush_started = Time.monotonic
+        {% end %}
 
         io.flush
         io.fsync if fsync?
+        {% if flag?(:karma_profile_fast_increment) %}
+          Karma::FastIncrementProfile.record_timer("wal_flush_fsync", Karma::FastIncrementProfile.elapsed_ns(flush_started))
+          offsets_started = Time.monotonic
+        {% end %}
         record_entry_offsets(dump_dir, offsets)
+        {% if flag?(:karma_profile_fast_increment) %}
+          Karma::FastIncrementProfile.record_timer("wal_record_offsets", Karma::FastIncrementProfile.elapsed_ns(offsets_started))
+          Karma::FastIncrementProfile.record_timer("wal_locked_total", Karma::FastIncrementProfile.elapsed_ns(locked_started))
+        {% end %}
         @@current_lsn = lsn
       end
     end

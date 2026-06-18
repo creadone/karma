@@ -2,13 +2,9 @@
 
 Open items:
 
-* Improve persisted single-write throughput for `counter.increment`.
-  Current 10M-key scalability checks show that WAL-on, fsync-off single
-  increments are WAL-bound at about 34k ops/sec while batched writes still
-  exceed 1M items/sec. Keep the WAL-before-Cluster invariant while exploring:
-  * collapsing the fast increment batcher and WAL writer into one persisted
-    mutation worker after profiling the current queues and lock contention. A
-    simple direct-collapse attempt regressed the local TCP profile.
+* No active implementation item. Revisit persisted single-write throughput only
+  with new profiler evidence or a production-like workload that differs from
+  the current TCP profile.
 
 Completed:
 
@@ -23,3 +19,8 @@ Completed:
 * Bulk WAL offset bookkeeping for appended groups.
 * Group commit profiles with non-zero `wal_batch_wait_microseconds`.
 * Client-side micro-batching guidance for high-volume usage events.
+* Fast increment pipeline profiling. Local TCP profiles showed negligible
+  `LSN_MUTEX` and series-lock wait, negligible WAL channel-send wait, and no
+  evidence that collapsing the fast increment batcher into the WAL writer would
+  improve the hot path. A simple direct-collapse attempt regressed the local TCP
+  profile.

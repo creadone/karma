@@ -462,6 +462,39 @@ crystal build --release scripts/wal_page_bench.cr -o bin/karma_wal_page_bench
 bin/karma_wal_page_bench --entries=1000000 --segment-bytes=1048576
 ```
 
+Профилирование pipeline одиночного persisted increment:
+
+```sh
+crystal build --release -D karma_profile_fast_increment \
+  scripts/fast_increment_profile.cr \
+  -o bin/karma_fast_increment_profile
+
+bin/karma_fast_increment_profile \
+  --clients=4 \
+  --single-rounds=100000 \
+  --wal-fsync=false \
+  --wal-batch-size=1024 \
+  --wal-batch-wait-us=0
+```
+
+Профильный флаг добавляет compile-time instrumentation в fast increment и WAL
+writer; обычные сборки его не включают. Скрипт выводит JSON с latency профилем,
+размерами пачек и breakdown по fast queue, WAL queue, `LSN_MUTEX`, series lock,
+WAL serialization/write, flush/fsync и offset bookkeeping.
+
+Локальный профиль от 18 июня 2026 показал для 100 000 `counter.increment`,
+WAL on, fsync off, `--wal-batch-wait-us=0`:
+
+| Клиенты | Throughput | p95 | Средняя fast-группа | Среднее WAL jobs/group | Главный вывод |
+| ---: | ---: | ---: | ---: | ---: | --- |
+| 4 | 24 835 оп/с | 0.2004 мс | 2.24 | 1.00 | Доминирует `fast_wal_append`; ожидание `LSN_MUTEX` и series lock пренебрежимо мало. |
+| 8 | 34 259 оп/с | 0.2914 мс | 3.67 | 1.00 | Fast-группы крупнее, но ожидание отправки в WAL channel все еще пренебрежимо мало. |
+| 16 | 38 387 оп/с | 0.5444 мс | 7.97 | 1.00 | Видно больше client backpressure, а не contention на WAL lock. |
+
+На этих профилях простой collapse fast increment batcher и WAL writer не
+выглядит обоснованным: очередь WAL не является заметным bottleneck, а прямой
+эксперимент с collapse регрессировал локальный TCP throughput.
+
 Репликация:
 
 ```sh
