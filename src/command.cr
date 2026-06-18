@@ -143,8 +143,21 @@ module Karma
 
     private def self.apply_fast_increment_batched(series_name : String, key : UInt64, bucket : UInt64, value : UInt64, cluster : Cluster) : UInt64
       result = Channel(Exception?).new(1)
+      {% if flag?(:karma_profile_fast_increment) %}
+        total_started = Time.monotonic
+        send_started = total_started
+      {% end %}
       fast_increment_channel.send(FastIncrementJob.new(cluster, series_name, key, bucket, value, result))
-      if error = result.receive
+      {% if flag?(:karma_profile_fast_increment) %}
+        Karma::FastIncrementProfile.record_timer("fast_channel_send", Karma::FastIncrementProfile.elapsed_ns(send_started))
+        result_started = Time.monotonic
+      {% end %}
+      error = result.receive
+      {% if flag?(:karma_profile_fast_increment) %}
+        Karma::FastIncrementProfile.record_timer("fast_result_wait", Karma::FastIncrementProfile.elapsed_ns(result_started))
+        Karma::FastIncrementProfile.record_timer("fast_total_wait", Karma::FastIncrementProfile.elapsed_ns(total_started))
+      {% end %}
+      if error
         raise error
       end
 
@@ -200,7 +213,14 @@ module Karma
     private def self.fast_increment_worker_loop(channel : Channel(FastIncrementJob)) : Nil
       loop do
         jobs = [channel.receive]
+        {% if flag?(:karma_profile_fast_increment) %}
+          drain_started = Time.monotonic
+        {% end %}
         drain_fast_increment_jobs(channel, jobs)
+        {% if flag?(:karma_profile_fast_increment) %}
+          Karma::FastIncrementProfile.record_timer("fast_worker_drain", Karma::FastIncrementProfile.elapsed_ns(drain_started))
+          Karma::FastIncrementProfile.record_size("fast_worker_batch_jobs", jobs.size)
+        {% end %}
         process_fast_increment_jobs(jobs)
       end
     rescue ex
@@ -263,19 +283,44 @@ module Karma
     private def self.process_fast_increment_group(cluster : Cluster, series_name : String, jobs : Array(FastIncrementJob)) : Nil
       error : Exception? = nil
       begin
+        {% if flag?(:karma_profile_fast_increment) %}
+          group_started = Time.monotonic
+          lock_started = group_started
+          Karma::FastIncrementProfile.record_size("fast_series_group_jobs", jobs.size)
+        {% end %}
         Karma::State.synchronize_series(series_name) do
+          {% if flag?(:karma_profile_fast_increment) %}
+            Karma::FastIncrementProfile.record_timer("fast_series_lock_wait", Karma::FastIncrementProfile.elapsed_ns(lock_started))
+            preflight_started = Time.monotonic
+          {% end %}
           tree = fast_tree(cluster, series_name)
           preflight_fast_increment_group(tree, jobs)
+          {% if flag?(:karma_profile_fast_increment) %}
+            Karma::FastIncrementProfile.record_timer("fast_preflight", Karma::FastIncrementProfile.elapsed_ns(preflight_started))
+          {% end %}
           wal_entries = jobs.map do |job|
             Karma::Wal::FastIncrementEntry.new(series_name, job.key, job.bucket, job.value)
           end
+          {% if flag?(:karma_profile_fast_increment) %}
+            wal_started = Time.monotonic
+          {% end %}
           Karma::Wal.append_increments(wal_entries)
+          {% if flag?(:karma_profile_fast_increment) %}
+            Karma::FastIncrementProfile.record_timer("fast_wal_append", Karma::FastIncrementProfile.elapsed_ns(wal_started))
+            apply_started = Time.monotonic
+          {% end %}
 
           tree = fast_tree_or_create(cluster, series_name)
           jobs.each do |job|
             tree.increment(job.key, job.bucket, job.value)
           end
+          {% if flag?(:karma_profile_fast_increment) %}
+            Karma::FastIncrementProfile.record_timer("fast_cluster_apply", Karma::FastIncrementProfile.elapsed_ns(apply_started))
+          {% end %}
         end
+        {% if flag?(:karma_profile_fast_increment) %}
+          Karma::FastIncrementProfile.record_timer("fast_group_total", Karma::FastIncrementProfile.elapsed_ns(group_started))
+        {% end %}
       rescue ex
         error = ex
       end
