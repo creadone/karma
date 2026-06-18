@@ -79,6 +79,34 @@ end
 # => [{"key"=>41, "value"=>10}, {"key"=>42, "value"=>15}, ...]
 ```
 
+Batch writes are the preferred path for high-volume usage events. Keep a short
+buffer per limit, collapse events by subject and UTC day, then flush
+`series.batch_add`:
+
+```ruby
+pending = Hash.new(0)
+pending[[42, Date.new(2026, 5, 5)]] += 1
+pending[[42, Date.new(2026, 5, 5)]] += 3
+pending[[43, Date.new(2026, 5, 5)]] += 2
+
+items = pending.map do |(subject_id, day), amount|
+  [subject_id, day, amount]
+end
+
+KarmaClient.with_client do |karma|
+  karma.batch_add(
+    series: "api_requests",
+    items: items,
+    idempotency_key: "usage-offsets-1000-1499"
+  )
+end
+```
+
+Flush by item count, elapsed time, and request byte budget. Use a stable
+`idempotency_key:` only when the whole batch has a replay-stable identity, such
+as source offsets or a job id. The client does not retry mutating commands
+automatically.
+
 Multi-series reads:
 
 ```ruby

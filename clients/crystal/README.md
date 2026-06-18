@@ -107,6 +107,34 @@ KarmaClient.with_client do |karma|
 end
 ```
 
+For high-volume event streams, keep a short buffer per limit, collapse events by
+subject and UTC day, then flush one `series.batch_add` request:
+
+```crystal
+pending = Hash(Tuple(UInt64, String), UInt64).new(0_u64)
+pending[{42_u64, "2026-05-05"}] += 1_u64
+pending[{42_u64, "2026-05-05"}] += 3_u64
+pending[{43_u64, "2026-05-05"}] += 2_u64
+
+items = pending.map do |key, amount|
+  subject_id, day = key
+  {subject_id, day, amount}
+end
+
+KarmaClient.with_client do |karma|
+  karma.record_usage_batch(
+    "api_requests",
+    items,
+    idempotency_key: "usage-offsets-1000-1499"
+  )
+end
+```
+
+Flush by item count, elapsed time, and request byte budget. Use a stable
+`idempotency_key` only when the whole batch has a replay-stable identity, such
+as source offsets or a job id. The client does not retry mutating commands
+automatically.
+
 Set exact usage for a day:
 
 ```crystal
@@ -182,4 +210,3 @@ Transport and local validation errors are separate:
 * `KarmaClient::InputError`;
 * `KarmaClient::ProtocolError`;
 * `KarmaClient::PoolTimeout`.
-

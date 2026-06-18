@@ -177,6 +177,23 @@ never written to the WAL.
 `series.batch_set` writes exact bucket values. A zero value deletes that bucket.
 Large requests must fit `--max-request-bytes`.
 
+### Client-Side Micro-Batching
+
+For high-volume usage events, prefer short client-side batches over one
+`counter.increment` per event. Aggregate events by `series`, `key`, and
+`bucket`, then write the collapsed values with `series.batch_add`:
+
+```json
+{"v":2,"op":"series.batch_add","series":"api_requests","items":[[42,20260505,37],[43,20260505,12]],"idempotency_key":"usage-offsets-1000-1499"}
+```
+
+Keep batches bounded by item count, elapsed time, and `--max-request-bytes`.
+Common starting points are a few hundred to a few thousand items or a short
+flush timer, then tune against production-like latency. If a batch can be
+retried, give it a stable `idempotency_key` derived from source offsets, job id,
+or another replay-stable batch identifier. Do not retry mutating writes without
+idempotency.
+
 ### Series Inspection and Maintenance
 
 ```json
