@@ -3,6 +3,7 @@ module Karma
     getter cluster : Cluster
     getter server : Server
     getter replication_poller : Replication::Poller?
+    getter execution_contexts : ExecutionContexts
 
     def self.build : Runtime
       Karma.config.validate!
@@ -16,7 +17,18 @@ module Karma
                 end
       Karma::Replication.bootstrap_from_snapshots(Karma.config.dump_dir) if Karma.config.role == "slave" && Karma.config.restore
 
-      new(cluster, Server.new(cluster), Replication::Poller.build?(cluster))
+      execution_contexts = ExecutionContexts.new(Karma.config.workers)
+      server = if Karma::Wal.enabled?
+                 Server.new(cluster, execution_contexts.network, execution_contexts.data)
+               else
+                 Server.new(cluster, execution_contexts.data)
+               end
+      new(
+        cluster,
+        server,
+        Replication::Poller.build?(cluster, execution_contexts.replication),
+        execution_contexts
+      )
     end
 
     private def self.bootstrap_slave_snapshots : Nil
@@ -37,7 +49,12 @@ module Karma
       end
     end
 
-    def initialize(@cluster : Cluster, @server : Server, @replication_poller : Replication::Poller? = nil)
+    def initialize(
+      @cluster : Cluster,
+      @server : Server,
+      @replication_poller : Replication::Poller? = nil,
+      @execution_contexts : ExecutionContexts = ExecutionContexts.new(Karma.config.workers),
+    )
     end
 
     def start_replication! : Nil

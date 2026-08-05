@@ -4,7 +4,6 @@ version: 1.0.0
 authors:
   - Sergey Fedorov <creadone@gmail.com>
 
-crystal: 1.17.1
+crystal: 1.21.0
 
 license: MIT
-

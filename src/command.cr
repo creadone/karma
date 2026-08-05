@@ -1,5 +1,6 @@
 require "json"
 require "./commands/directive"
+require "./commands/point_command"
 require "./commands/counter/*"
 require "./commands/idempotency/*"
 require "./commands/ingest/*"
@@ -15,23 +16,21 @@ require "./commands/validator"
 
 module Karma
   module Commands
-    class FastIncrementJob
+    # A persisted point mutation waiting for state/WAL group commit.
+    struct PointIncrementJob
+      getter command : PointIncrement
       getter cluster : Cluster
-      getter series_name : String
-      getter key : UInt64
-      getter bucket : UInt64
-      getter value : UInt64
       getter result : Channel(Exception?)
 
-      def initialize(@cluster : Cluster, @series_name : String, @key : UInt64, @bucket : UInt64, @value : UInt64, @result : Channel(Exception?))
+      def initialize(@command : PointIncrement, @cluster : Cluster, @result : Channel(Exception?))
       end
     end
 
-    @@fast_increment_channel : Channel(FastIncrementJob)?
-    @@fast_increment_start_mutex = Mutex.new
+    @@point_increment_channel : Channel(PointIncrementJob)?
+    @@point_increment_start_mutex = Sync::Mutex.new
 
     def self.call(message, cluster, persist = true, authorize = true, synchronize = true, enforce_request_size = true, enforce_role = true)
-      started_at = Time.monotonic
+      started_at = Time.instant
       protocol_version = Karma::Protocol::VERSION
       if enforce_request_size && request_too_large?(message)
         Karma::Operations.record_command(false, elapsed_ms(started_at))
@@ -87,8 +86,8 @@ module Karma
       end
     end
 
-    private def self.elapsed_ms(started_at : Time::Span) : Float64
-      (Time.monotonic - started_at).total_milliseconds
+    private def self.elapsed_ms(started_at : Time::Instant) : Float64
+      started_at.elapsed.total_milliseconds
     end
 
     private def self.request_too_large?(message : String) : Bool
@@ -104,53 +103,56 @@ module Karma
     private def self.fast_path(object : Hash(String, JSON::Any), cluster, persist : Bool, authorize : Bool, synchronize : Bool, enforce_role : Bool) : String?
       return nil if authorize && (Karma.config.auth_token || Karma.config.read_auth_token)
       return nil if object.has_key?("token") || object.has_key?("idempotency_key") || object.has_key?("fingerprint") || object.has_key?("idempotency_created_at_unix")
+      return nil if object.has_key?("range")
 
-      op = object["op"].as_s
-      case op
+      command : PointCommand = case object["op"].as_s
       when "counter.sum", "series.sum"
-        return nil if object.has_key?("range")
-
-        series_name = tree_or_series(object)
-        key = key_from(object)
-        result = if synchronize
-                   Karma::State.synchronize_series(series_name) do
-                     fast_tree_required(series_name, cluster).sum(key)
-                   end
-                 else
-                   fast_tree_required(series_name, cluster).sum(key)
-                 end
-        Karma::Protocol.success_uint64(result)
+        PointSum.new(tree_or_series(object), key_from(object))
       when "counter.increment", "series.increment"
-        return nil if object.has_key?("range")
         return nil if enforce_role && Karma.config.role == "slave"
-
-        series_name = tree_or_series(object)
-        key = key_from(object)
-        bucket = date_or_bucket(object) || Karma::TimeSeries::Bucket.today.value
         value = value_from(object) || 1_u64
         raise Karma::Error.new("validation_error", "Field value must be greater than 0") if value == 0_u64
 
-        if synchronize && persist && Karma::Wal.enabled?
-          apply_fast_increment_batched(series_name, key, bucket, value, cluster)
-        else
-          apply_fast_increment(series_name, key, bucket, value, cluster, persist, synchronize)
-        end
-        Karma::Protocol.success_uint64(value)
+        PointIncrement.new(
+          tree_or_series(object),
+          key_from(object),
+          date_or_bucket(object) || Karma::TimeSeries::Bucket.today.value,
+          value
+        )
       else
-        nil
+        return nil
+      end
+
+      case command
+      in PointSum
+        result = if synchronize
+                   Karma::State.synchronize_point(cluster, command.series, command.key) do
+                     fast_tree_required(command.series, cluster).sum(command.key)
+                   end
+                 else
+                   fast_tree_required(command.series, cluster).sum(command.key)
+                 end
+        Karma::Protocol.success_uint64(result)
+      in PointIncrement
+        if synchronize && persist && Karma::Wal.enabled?
+          apply_fast_increment_batched(command, cluster)
+        else
+          apply_fast_increment(command, cluster, persist, synchronize)
+        end
+        Karma::Protocol.success_uint64(command.value)
       end
     end
 
-    private def self.apply_fast_increment_batched(series_name : String, key : UInt64, bucket : UInt64, value : UInt64, cluster : Cluster) : UInt64
+    private def self.apply_fast_increment_batched(command : PointIncrement, cluster : Cluster) : UInt64
       result = Channel(Exception?).new(1)
       {% if flag?(:karma_profile_fast_increment) %}
-        total_started = Time.monotonic
+        total_started = Time.instant
         send_started = total_started
       {% end %}
-      fast_increment_channel.send(FastIncrementJob.new(cluster, series_name, key, bucket, value, result))
+      point_increment_channel.send(PointIncrementJob.new(command, cluster, result))
       {% if flag?(:karma_profile_fast_increment) %}
         Karma::FastIncrementProfile.record_timer("fast_channel_send", Karma::FastIncrementProfile.elapsed_ns(send_started))
-        result_started = Time.monotonic
+        result_started = Time.instant
       {% end %}
       error = result.receive
       {% if flag?(:karma_profile_fast_increment) %}
@@ -161,87 +163,56 @@ module Karma
         raise error
       end
 
-      value
+      command.value
     end
 
-    private def self.apply_fast_increment(series_name : String, key : UInt64, bucket : UInt64, value : UInt64, cluster, persist : Bool, synchronize : Bool) : UInt64
-      if synchronize
-        Karma::State.synchronize_series(series_name) do
-          apply_fast_increment(series_name, key, bucket, value, cluster, persist, synchronize: false)
-        end
-      else
-        tree = fast_tree(cluster, series_name)
-        counter = tree.try(&.get(key))
-        if counter
-          current = counter.table[bucket]? || 0_u64
-          if UInt64::MAX - current < value || UInt64::MAX - counter.total < value
-            raise Karma::Error.new("validation_error", "Counter overflow key=#{key} bucket=#{bucket}")
-          end
+    private def self.point_increment_channel : Channel(PointIncrementJob)
+      @@point_increment_start_mutex.synchronize do
+        if channel = @@point_increment_channel
+          return channel
         end
 
-        if persist && Karma::Wal.enabled?
-          directive = Directive.new("increment", tree_name: series_name, key: key, date: bucket, value: value, protocol_version: Karma::Protocol::VERSION)
-          Karma::Wal.append(directive)
+        created = Channel(PointIncrementJob).new
+        @@point_increment_channel = created
+        Fiber::ExecutionContext.default.spawn(name: "karma-increment-batcher") do
+          point_increment_worker_loop(created)
         end
-
-        if counter
-          counter.increment(bucket, value)
-        elsif tree
-          tree.increment(key, bucket, value)
-        else
-          tree = fast_tree_or_create(cluster, series_name)
-          tree.increment(key, bucket, value)
-        end
+        created
       end
     end
 
-    private def self.fast_increment_channel : Channel(FastIncrementJob)
-      channel = @@fast_increment_channel
-      return channel if channel
-
-      @@fast_increment_start_mutex.synchronize do
-        channel = @@fast_increment_channel
-        return channel if channel
-
-        channel = Channel(FastIncrementJob).new
-        @@fast_increment_channel = channel
-        spawn fast_increment_worker_loop(channel)
-        channel
-      end
-    end
-
-    private def self.fast_increment_worker_loop(channel : Channel(FastIncrementJob)) : Nil
+    private def self.point_increment_worker_loop(channel : Channel(PointIncrementJob)) : Nil
       loop do
         jobs = [channel.receive]
         {% if flag?(:karma_profile_fast_increment) %}
-          drain_started = Time.monotonic
+          drain_started = Time.instant
         {% end %}
-        drain_fast_increment_jobs(channel, jobs)
+        drain_point_increment_jobs(channel, jobs)
         {% if flag?(:karma_profile_fast_increment) %}
           Karma::FastIncrementProfile.record_timer("fast_worker_drain", Karma::FastIncrementProfile.elapsed_ns(drain_started))
           Karma::FastIncrementProfile.record_size("fast_worker_batch_jobs", jobs.size)
         {% end %}
-        process_fast_increment_jobs(jobs)
+        process_point_increment_jobs(jobs)
       end
     rescue ex
       Karma::Log.error("counter.increment_batcher_stopped", ex.message || ex.class.name)
     end
 
-    private def self.drain_fast_increment_jobs(channel : Channel(FastIncrementJob), jobs : Array(FastIncrementJob)) : Nil
+    private def self.drain_point_increment_jobs(channel : Channel(PointIncrementJob), jobs : Array(PointIncrementJob)) : Nil
       max = Karma.config.wal_batch_size
       max = 1 if max < 1
 
       Fiber.yield
-      drain_available_fast_increment_jobs(channel, jobs, max)
+      drain_available_point_increment_jobs(channel, jobs, max)
       return if jobs.size >= max
 
       wait_us = Karma.config.wal_batch_wait_microseconds
       return if wait_us <= 0
 
-      deadline = Time.monotonic + wait_us.microseconds
+      deadline = Time.instant + wait_us.microseconds
       loop do
         break if jobs.size >= max
-        remaining = deadline - Time.monotonic
+        remaining = deadline - Time.instant
         break if remaining <= Time::Span.zero
 
         select
@@ -253,7 +224,7 @@ module Karma
       end
     end
 
-    private def self.drain_available_fast_increment_jobs(channel : Channel(FastIncrementJob), jobs : Array(FastIncrementJob), max : Int32) : Nil
+    private def self.drain_available_point_increment_jobs(channel : Channel(PointIncrementJob), jobs : Array(PointIncrementJob), max : Int32) : Nil
       loop do
         break if jobs.size >= max
 
@@ -266,53 +237,55 @@ module Karma
       end
     end
 
-    private def self.process_fast_increment_jobs(jobs : Array(FastIncrementJob)) : Nil
+    private def self.process_point_increment_jobs(jobs : Array(PointIncrementJob)) : Nil
       index = 0
       while index < jobs.size
         cluster = jobs[index].cluster
-        series_name = jobs[index].series_name
-        group = [] of FastIncrementJob
-        while index < jobs.size && jobs[index].cluster == cluster && jobs[index].series_name == series_name
+        series = jobs[index].command.series
+        group = [] of PointIncrementJob
+        while index < jobs.size && jobs[index].cluster == cluster && jobs[index].command.series == series
           group << jobs[index]
           index += 1
         end
-        process_fast_increment_group(cluster, series_name, group)
+        process_point_increment_group(cluster, series, group)
       end
     end
 
-    private def self.process_fast_increment_group(cluster : Cluster, series_name : String, jobs : Array(FastIncrementJob)) : Nil
+    private def self.process_point_increment_group(cluster : Cluster, series : String, jobs : Array(PointIncrementJob)) : Nil
       error : Exception? = nil
       begin
         {% if flag?(:karma_profile_fast_increment) %}
-          group_started = Time.monotonic
+          group_started = Time.instant
           lock_started = group_started
           Karma::FastIncrementProfile.record_size("fast_series_group_jobs", jobs.size)
         {% end %}
-        Karma::State.synchronize_series(series_name) do
+        Karma::State.synchronize_series_branches(cluster, series) do
           {% if flag?(:karma_profile_fast_increment) %}
             Karma::FastIncrementProfile.record_timer("fast_series_lock_wait", Karma::FastIncrementProfile.elapsed_ns(lock_started))
-            preflight_started = Time.monotonic
+            preflight_started = Time.instant
           {% end %}
-          tree = fast_tree(cluster, series_name)
-          preflight_fast_increment_group(tree, jobs)
+          tree = fast_tree(cluster, series)
+          preflight_point_increment_group(tree, jobs)
           {% if flag?(:karma_profile_fast_increment) %}
             Karma::FastIncrementProfile.record_timer("fast_preflight", Karma::FastIncrementProfile.elapsed_ns(preflight_started))
           {% end %}
-          wal_entries = jobs.map do |job|
-            Karma::Wal::FastIncrementEntry.new(series_name, job.key, job.bucket, job.value)
+          entries = jobs.map do |job|
+            command = job.command
+            Karma::Wal::FastIncrementEntry.new(command.series, command.key, command.bucket, command.value)
           end
           {% if flag?(:karma_profile_fast_increment) %}
-            wal_started = Time.monotonic
+            wal_started = Time.instant
           {% end %}
-          Karma::Wal.append_increments(wal_entries)
+          Karma::Wal.append_increments(entries)
           {% if flag?(:karma_profile_fast_increment) %}
             Karma::FastIncrementProfile.record_timer("fast_wal_append", Karma::FastIncrementProfile.elapsed_ns(wal_started))
-            apply_started = Time.monotonic
+            apply_started = Time.instant
           {% end %}
 
-          tree = fast_tree_or_create(cluster, series_name)
+          tree = fast_tree_or_create(cluster, series)
           jobs.each do |job|
-            tree.increment(job.key, job.bucket, job.value)
+            command = job.command
+            tree.increment(command.key, command.bucket, command.value)
           end
           {% if flag?(:karma_profile_fast_increment) %}
             Karma::FastIncrementProfile.record_timer("fast_cluster_apply", Karma::FastIncrementProfile.elapsed_ns(apply_started))
@@ -328,27 +301,62 @@ module Karma
       jobs.each { |job| job.result.send(error) }
     end
 
-    private def self.preflight_fast_increment_group(tree : Karma::BucketedCounter::Store?, jobs : Array(FastIncrementJob)) : Nil
+    private def self.preflight_point_increment_group(tree : Karma::BucketedCounter::Store?, jobs : Array(PointIncrementJob)) : Nil
       bucket_totals = {} of Tuple(UInt64, UInt64) => UInt64
       counter_totals = {} of UInt64 => UInt64
 
       jobs.each do |job|
-        counter = tree.try(&.get(job.key))
-        bucket_key = {job.key, job.bucket}
+        command = job.command
+        counter = tree.try(&.get(command.key))
+        bucket_key = {command.key, command.bucket}
         current_bucket = bucket_totals.fetch(bucket_key) do
-          counter.try(&.table[job.bucket]?) || 0_u64
+          counter.try(&.table[command.bucket]?) || 0_u64
         end
-        current_total = counter_totals.fetch(job.key) do
+        current_total = counter_totals.fetch(command.key) do
           counter.try(&.total) || 0_u64
         end
 
-        if UInt64::MAX - current_bucket < job.value || UInt64::MAX - current_total < job.value
-          raise Karma::Error.new("validation_error", "Counter overflow key=#{job.key} bucket=#{job.bucket}")
+        if UInt64::MAX - current_bucket < command.value || UInt64::MAX - current_total < command.value
+          raise Karma::Error.new("validation_error", "Counter overflow key=#{command.key} bucket=#{command.bucket}")
         end
 
-        bucket_totals[bucket_key] = current_bucket + job.value
-        counter_totals[job.key] = current_total + job.value
+        bucket_totals[bucket_key] = current_bucket + command.value
+        counter_totals[command.key] = current_total + command.value
       end
+    end
+
+    private def self.apply_fast_increment(command : PointIncrement, cluster, persist : Bool, synchronize : Bool) : UInt64
+      if synchronize
+        Karma::State.synchronize_point(cluster, command.series, command.key) do
+          apply_fast_increment(command, cluster, persist, synchronize: false)
+        end
+      else
+        tree = fast_tree(cluster, command.series)
+        counter = tree.try(&.get(command.key))
+        if counter
+          current = counter.table[command.bucket]? || 0_u64
+          if UInt64::MAX - current < command.value || UInt64::MAX - counter.total < command.value
+            raise Karma::Error.new("validation_error", "Counter overflow key=#{command.key} bucket=#{command.bucket}")
+          end
+        end
+
+        if persist && Karma::Wal.enabled?
+          Karma::Wal.append_increments([
+            Karma::Wal::FastIncrementEntry.new(command.series, command.key, command.bucket, command.value),
+          ])
+        end
+
+        if counter
+          counter.increment(command.bucket, command.value)
+        elsif tree
+          tree.increment(command.key, command.bucket, command.value)
+        else
+          tree = fast_tree_or_create(cluster, command.series)
+          tree.increment(command.key, command.bucket, command.value)
+        end
+      end
+
+      command.value
     end
 
     private def self.fast_tree(cluster, series_name : String) : Karma::BucketedCounter::Store?
@@ -369,7 +377,7 @@ module Karma
 
     private def self.apply(directive : Directive, cluster, persist : Bool, synchronize : Bool)
       if synchronize
-        Karma::State.synchronize { apply(directive, cluster, persist, synchronize: false) }
+        apply_synchronized(directive, cluster, persist)
       elsif Karma::Idempotency.eligible?(directive)
         Karma::Idempotency.execute(directive, use_persisted_timestamp: !persist) do
           apply_idempotent_mutation(directive, cluster, persist)
@@ -377,6 +385,43 @@ module Karma
       else
         Karma::Wal.append(directive) if persist && Karma::Wal.persist?(directive)
         COMMANDS[directive.command].call(directive, cluster)
+      end
+    end
+
+    private def self.apply_synchronized(directive : Directive, cluster : Cluster, persist : Bool)
+      case directive.command
+      when "sum"
+        Karma::State.synchronize_point(cluster, directive.series_name, directive.key_value) do
+          apply(directive, cluster, persist, synchronize: false)
+        end
+      when "batch_sum"
+        points = directive.keys.not_nil!.map { |key| {directive.series_name, key} }
+        Karma::State.synchronize_points(cluster, points) do
+          apply(directive, cluster, persist, synchronize: false)
+        end
+      when "multi_sum"
+        points = directive.multi_sum_items.not_nil!.map { |item| {item.series, item.key} }
+        Karma::State.synchronize_points(cluster, points) do
+          apply(directive, cluster, persist, synchronize: false)
+        end
+      when "find"
+        if directive.keyed?
+          Karma::State.synchronize_point(cluster, directive.series_name, directive.key_value) do
+            apply(directive, cluster, persist, synchronize: false)
+          end
+        else
+          Karma::State.synchronize_series_branches(cluster, directive.series_name) do
+            apply(directive, cluster, persist, synchronize: false)
+          end
+        end
+      when "tree_info", "tree_keys", "tree_summary", "tree_top"
+        Karma::State.synchronize_series_branches(cluster, directive.series_name) do
+          apply(directive, cluster, persist, synchronize: false)
+        end
+      else
+        Karma::State.synchronize do
+          apply(directive, cluster, persist, synchronize: false)
+        end
       end
     end
 

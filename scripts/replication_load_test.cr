@@ -159,7 +159,7 @@ def batch_keys(round : Int32, keys : Int32, batch_size : Int32)
 end
 
 def wait_until_replayed(host : String, port : Int32, target_lsn : UInt64, timeout : Time::Span) : JSON::Any
-  deadline = Time.monotonic + timeout
+  deadline = Time.instant + timeout
   last_status = nil
   last_error = nil
   loop do
@@ -171,7 +171,7 @@ def wait_until_replayed(host : String, port : Int32, target_lsn : UInt64, timeou
     rescue ex
       last_error = ex
     end
-    break if Time.monotonic >= deadline
+    break if Time.instant >= deadline
 
     sleep 20.milliseconds
   end
@@ -212,12 +212,12 @@ begin
   ])
   connect_with_retry(host, master_port).close
 
-  seed_started = Time.monotonic
+  seed_started = Time.instant
   (0...((keys + batch_size - 1) // batch_size)).each do |batch_index|
     items = batch_items(batch_index, keys, Math.min(batch_size, keys - batch_index * batch_size), bucket)
     request_once!(host, master_port, {v: 2, op: "series.batch_add", series: series, items: items})
   end
-  seed_ms = (Time.monotonic - seed_started).total_milliseconds
+  seed_ms = (Time.instant - seed_started).total_milliseconds
 
   request_once!(host, master_port, {v: 2, op: "snapshot.create_all"})
   master_snapshot_status = request_once!(host, master_port, {v: 2, op: "replication.status"})
@@ -244,13 +244,13 @@ begin
     "--log=false",
   ])
 
-  bootstrap_started = Time.monotonic
+  bootstrap_started = Time.instant
   wait_until_replayed(host, slave_port, snapshot_lsn, bootstrap_timeout_seconds.seconds)
-  bootstrap_ms = (Time.monotonic - bootstrap_started).total_milliseconds
+  bootstrap_ms = (Time.instant - bootstrap_started).total_milliseconds
 
   writer_channel = Channel(NamedTuple(latencies: Array(Float64), error: String?)).new
   reader_channel = Channel(NamedTuple(latencies: Array(Float64), error: String?)).new
-  started = Time.monotonic
+  started = Time.instant
 
   clients.times do |client_index|
     spawn do
@@ -260,9 +260,9 @@ begin
         write_batches.times do |batch_index|
           next unless batch_index % clients == client_index
 
-          started_request = Time.monotonic
+          started_request = Time.instant
           request!(socket, {v: 2, op: "series.batch_add", series: series, items: batch_items(batch_index, keys, batch_size, bucket)})
-          latencies << (Time.monotonic - started_request).total_milliseconds
+          latencies << (Time.instant - started_request).total_milliseconds
         end
         writer_channel.send({latencies: latencies, error: nil})
       rescue ex
@@ -279,9 +279,9 @@ begin
         read_rounds.times do |round|
           next unless round % clients == client_index
 
-          started_request = Time.monotonic
+          started_request = Time.instant
           request!(socket, {v: 2, op: "counter.batch_sum", series: series, keys: batch_keys(round, keys, batch_size)})
-          latencies << (Time.monotonic - started_request).total_milliseconds
+          latencies << (Time.instant - started_request).total_milliseconds
         end
         reader_channel.send({latencies: latencies, error: nil})
       rescue ex
@@ -310,7 +310,7 @@ begin
 
   raise errors.join("; ") unless errors.empty?
 
-  mixed_duration_ms = (Time.monotonic - started).total_milliseconds
+  mixed_duration_ms = (Time.instant - started).total_milliseconds
   master_status = request_once!(host, master_port, {v: 2, op: "replication.status"})
   master_lsn = master_status["wal_current_lsn"].as_i64.to_u64
   slave_status = wait_until_replayed(host, slave_port, master_lsn, catchup_timeout_seconds.seconds)

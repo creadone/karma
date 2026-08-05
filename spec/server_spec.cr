@@ -31,6 +31,58 @@ class FakeClient
 end
 
 describe Karma::Server do
+  it "serves concurrent clients on the parallel data context" do
+    server : Karma::Server? = nil
+    stopped = false
+    port = 20_000 + Random.rand(10_000)
+    Karma.configure do |config|
+      config.host = "127.0.0.1"
+      config.port = port
+      config.workers = 2
+      config.wal = false
+    end
+    cluster = Karma::Cluster.new
+    server = Karma::Server.new(cluster)
+    started = Channel(Exception?).new(1)
+    spawn do
+      begin
+        server.start!
+        started.send(nil)
+      rescue ex
+        started.send(ex)
+      end
+    end
+
+    responses = Channel(String).new(16)
+    16.times do |index|
+      spawn do
+        socket = TCPSocket.new("127.0.0.1", port)
+        socket << {v: 2, op: "counter.increment", series: "articles", key: index.to_u64}.to_json << '\n'
+        responses.send(socket.gets || raise "server closed concurrent client")
+        socket.close
+      end
+    end
+
+    16.times { expect_success(responses.receive) }
+    cluster.key_count.should eq(16)
+    server.stop!
+    stopped = true
+    started.receive.should be_nil
+  ensure
+    unless stopped
+      begin
+        server.try(&.stop!)
+      rescue
+      end
+    end
+    Karma.configure do |config|
+      config.host = "0.0.0.0"
+      config.port = 8080
+      config.workers = 1
+      config.wal = true
+    end
+  end
+
   it "rejects oversized requests" do
     Karma.configure do |c|
       c.max_request_bytes = 4

@@ -1,4 +1,4 @@
-FROM crystallang/crystal:1.17.1-alpine AS build
+FROM crystallang/crystal:1.21.0-alpine AS build
 
 WORKDIR /app
 COPY shard.yml shard.lock ./

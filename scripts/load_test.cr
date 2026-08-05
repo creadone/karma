@@ -60,9 +60,9 @@ end
 
 def benchmark(name : String, operations : Int32 | Int64 | UInt64, &)
   latencies = [] of Float64
-  started = Time.monotonic
+  started = Time.instant
   yield latencies
-  duration_ms = (Time.monotonic - started).total_milliseconds
+  duration_ms = (Time.instant - started).total_milliseconds
   sorted = latencies.sort
   operations_count = operations.to_f
   per_second = duration_ms > 0.0 ? operations_count / (duration_ms / 1000.0) : 0.0
@@ -92,18 +92,18 @@ results = [] of NamedTuple(
 results << benchmark("single_increment", single_rounds) do |latencies|
   single_rounds.times do |index|
     key = (index % keys + 1).to_u64
-    started = Time.monotonic
+    started = Time.instant
     call!(cluster, {v: 2, op: "counter.increment", series: series, key: key, bucket: bucket, value: 1_u64})
-    latencies << (Time.monotonic - started).total_milliseconds
+    latencies << (Time.instant - started).total_milliseconds
   end
 end
 
 results << benchmark("single_sum", single_rounds) do |latencies|
   single_rounds.times do |index|
     key = (index % keys + 1).to_u64
-    started = Time.monotonic
+    started = Time.instant
     call!(cluster, {v: 2, op: "counter.sum", series: series, key: key})
-    latencies << (Time.monotonic - started).total_milliseconds
+    latencies << (Time.instant - started).total_milliseconds
   end
 end
 
@@ -112,9 +112,9 @@ chunks = items.each_slice(batch_size).to_a
 
 results << benchmark("series.batch_add", items.size) do |latencies|
   chunks.each do |chunk|
-    started = Time.monotonic
+    started = Time.instant
     call!(cluster, {v: 2, op: "series.batch_add", series: series, items: chunk})
-    latencies << (Time.monotonic - started).total_milliseconds
+    latencies << (Time.instant - started).total_milliseconds
   end
 end
 
@@ -126,9 +126,9 @@ results << benchmark("counter.batch_sum", batch_operations) do |latencies|
       ((offset + index) % keys + 1).to_u64
     end
 
-    started = Time.monotonic
+    started = Time.instant
     call!(cluster, {v: 2, op: "counter.batch_sum", series: series, keys: batch})
-    latencies << (Time.monotonic - started).total_milliseconds
+    latencies << (Time.instant - started).total_milliseconds
   end
 end
 

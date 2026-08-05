@@ -16,6 +16,10 @@ module Karma
           Karma.config.port = int_flag(port, "--port")
         end
 
+        parser.on("--workers=count", "Parallel data workers (default: #{Karma.config.workers})") do |count|
+          Karma.config.workers = int_flag(count, "--workers")
+        end
+
         parser.on("-d path", "--directory=path", "Directory for storing and loading dumps (default: #{Karma.config.dump_dir})") do |path|
           Karma.config.dump_dir = path.to_s
         end

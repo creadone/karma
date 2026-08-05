@@ -4,8 +4,8 @@ require "random/secure"
 module Karma
   module Replication
     LSN_FILE_NAME = "karma.replication.lsn"
-    LSN_MUTEX     = Mutex.new
-    METRICS_MUTEX = Mutex.new
+    LSN_MUTEX     = Sync::Mutex.new
+    METRICS_MUTEX = Sync::Mutex.new
 
     @@replayed_lsn = 0_u64
     @@loaded_lsn_dir : String?

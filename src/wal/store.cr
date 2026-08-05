@@ -10,7 +10,7 @@ module Karma
       end
     end
 
-    class DirectiveAppendJob
+    struct DirectiveAppendJob
       getter directives : Array(Commands::Directive)
       getter dump_dir : String
       getter result : Channel(Exception?)
@@ -19,7 +19,7 @@ module Karma
       end
     end
 
-    class FastIncrementAppendJob
+    struct FastIncrementAppendJob
       getter entries : Array(FastIncrementEntry)
       getter dump_dir : String
       getter result : Channel(Exception?)
@@ -31,7 +31,8 @@ module Karma
     alias AppendJob = DirectiveAppendJob | FastIncrementAppendJob
 
     @@append_channel : Channel(AppendJob)?
-    @@append_start_mutex = Mutex.new
+    @@append_context : Fiber::ExecutionContext::Isolated?
+    @@append_start_mutex = Sync::Mutex.new
 
     def self.append(directive : Commands::Directive) : Bool
       append([directive])
@@ -61,13 +62,13 @@ module Karma
       Dir.mkdir_p(dump_dir) unless Dir.exists?(dump_dir)
       result = Channel(Exception?).new(1)
       {% if flag?(:karma_profile_fast_increment) %}
-        total_started = Time.monotonic
+        total_started = Time.instant
         send_started = total_started
       {% end %}
       append_channel.send(FastIncrementAppendJob.new(entries, dump_dir, result))
       {% if flag?(:karma_profile_fast_increment) %}
         Karma::FastIncrementProfile.record_timer("wal_channel_send", Karma::FastIncrementProfile.elapsed_ns(send_started))
-        result_started = Time.monotonic
+        result_started = Time.instant
       {% end %}
 
       error = result.receive
@@ -119,10 +120,12 @@ module Karma
         channel = @@append_channel
         return channel if channel
 
-        channel = Channel(AppendJob).new
-        @@append_channel = channel
-        spawn append_writer_loop(channel)
-        channel
+        created = Channel(AppendJob).new
+        @@append_channel = created
+        @@append_context = Fiber::ExecutionContext::Isolated.new("karma-wal") do
+          append_writer_loop(created)
+        end
+        created
       end
     end
 
@@ -147,10 +150,10 @@ module Karma
       wait_us = Karma.config.wal_batch_wait_microseconds
       return if wait_us <= 0
 
-      deadline = Time.monotonic + wait_us.microseconds
+      deadline = Time.instant + wait_us.microseconds
       loop do
         break if jobs.size >= max
-        remaining = deadline - Time.monotonic
+        remaining = deadline - Time.instant
         break if remaining <= Time::Span.zero
 
         select
@@ -216,12 +219,12 @@ module Karma
 
     private def self.append_group_locked(dump_dir : String, jobs : Array(AppendJob)) : Nil
       {% if flag?(:karma_profile_fast_increment) %}
-        lock_wait_started = Time.monotonic
+        lock_wait_started = Time.instant
       {% end %}
       LSN_MUTEX.synchronize do
         {% if flag?(:karma_profile_fast_increment) %}
           Karma::FastIncrementProfile.record_timer("wal_lsn_mutex_wait", Karma::FastIncrementProfile.elapsed_ns(lock_wait_started))
-          locked_started = Time.monotonic
+          locked_started = Time.instant
           prepare_started = locked_started
         {% end %}
         ensure_lsn_loaded(dump_dir)
@@ -231,7 +234,7 @@ module Karma
         io.seek(0, IO::Seek::End)
         {% if flag?(:karma_profile_fast_increment) %}
           Karma::FastIncrementProfile.record_timer("wal_prepare_io", Karma::FastIncrementProfile.elapsed_ns(prepare_started))
-          serialize_started = Time.monotonic
+          serialize_started = Time.instant
         {% end %}
 
         lsn = @@current_lsn
@@ -262,14 +265,14 @@ module Karma
         end
         {% if flag?(:karma_profile_fast_increment) %}
           Karma::FastIncrementProfile.record_timer("wal_serialize_write", Karma::FastIncrementProfile.elapsed_ns(serialize_started))
-          flush_started = Time.monotonic
+          flush_started = Time.instant
         {% end %}
 
         io.flush
         io.fsync if fsync?
         {% if flag?(:karma_profile_fast_increment) %}
           Karma::FastIncrementProfile.record_timer("wal_flush_fsync", Karma::FastIncrementProfile.elapsed_ns(flush_started))
-          offsets_started = Time.monotonic
+          offsets_started = Time.instant
         {% end %}
         record_entry_offsets(dump_dir, offsets)
         {% if flag?(:karma_profile_fast_increment) %}

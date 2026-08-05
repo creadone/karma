@@ -159,9 +159,9 @@ end
 
 def benchmark(name : String, operations : Int64, &)
   latencies = [] of Float64
-  started = Time.monotonic
+  started = Time.instant
   yield latencies
-  result(name, operations, latencies, (Time.monotonic - started).total_milliseconds)
+  result(name, operations, latencies, (Time.instant - started).total_milliseconds)
 end
 
 def batch_keys(round : Int32, keys : Int32, batch_size : Int32) : Array(UInt64)
@@ -196,17 +196,17 @@ def seed_data!(cluster : Karma::Cluster, series : String, keys : Int32, buckets 
         items << {key.to_u64, bucket, 1_u64}
         next unless items.size >= batch_size
 
-        started = Time.monotonic
+        started = Time.instant
         call!(cluster, {v: 2, op: "series.batch_add", series: series, items: items.dup})
-        latencies << (Time.monotonic - started).total_milliseconds
+        latencies << (Time.instant - started).total_milliseconds
         items.clear
       end
     end
 
     unless items.empty?
-      started = Time.monotonic
+      started = Time.instant
       call!(cluster, {v: 2, op: "series.batch_add", series: series, items: items})
-      latencies << (Time.monotonic - started).total_milliseconds
+      latencies << (Time.instant - started).total_milliseconds
     end
   end
 end
@@ -258,34 +258,34 @@ begin
     single_sum = benchmark("single_sum_existing", single_rounds.to_i64) do |latencies|
       single_rounds.times do |index|
         key = (index % keys + 1).to_u64
-        started = Time.monotonic
+        started = Time.instant
         call!(cluster, {v: 2, op: "counter.sum", series: series, key: key})
-        latencies << (Time.monotonic - started).total_milliseconds
+        latencies << (Time.instant - started).total_milliseconds
       end
     end
 
     single_increment = benchmark("single_increment_existing", single_rounds.to_i64) do |latencies|
       single_rounds.times do |index|
         key = (index % keys + 1).to_u64
-        started = Time.monotonic
+        started = Time.instant
         call!(cluster, {v: 2, op: "counter.increment", series: series, key: key, bucket: last_bucket, value: 1_u64})
-        latencies << (Time.monotonic - started).total_milliseconds
+        latencies << (Time.instant - started).total_milliseconds
       end
     end
 
     read_size = Math.min(batch_size, keys)
     batch_sum = benchmark("counter.batch_sum_existing", read_rounds.to_i64 * read_size.to_i64) do |latencies|
       read_rounds.times do |round|
-        started = Time.monotonic
+        started = Time.instant
         call!(cluster, {v: 2, op: "counter.batch_sum", series: series, keys: batch_keys(round, keys, batch_size)})
-        latencies << (Time.monotonic - started).total_milliseconds
+        latencies << (Time.instant - started).total_milliseconds
       end
     end
 
     tree_summary = benchmark("tree.summary_full_range", keys.to_i64) do |latencies|
-      started = Time.monotonic
+      started = Time.instant
       call!(cluster, {v: 2, op: "tree.summary", series: series, range: {from: first_bucket, to: last_bucket}})
-      latencies << (Time.monotonic - started).total_milliseconds
+      latencies << (Time.instant - started).total_milliseconds
     end
 
     GC.collect
@@ -293,19 +293,19 @@ begin
     wal_before_snapshot = wal_bytes(dump_dir)
 
     snapshot = benchmark("snapshot.create_all", data_points) do |latencies|
-      started = Time.monotonic
+      started = Time.instant
       call!(cluster, {v: 2, op: "snapshot.create_all"})
-      latencies << (Time.monotonic - started).total_milliseconds
+      latencies << (Time.instant - started).total_milliseconds
     end
 
     snapshot_size = snapshot_bytes(dump_dir)
     data_files_size = data_file_bytes(dump_dir)
 
     restore = benchmark("restore_with_wal", data_points) do |latencies|
-      started = Time.monotonic
+      started = Time.instant
       restored = Karma::Cluster.restore_with_wal(dump_dir)
       raise "restored key count mismatch: #{restored.key_count} != #{keys}" unless restored.key_count == keys
-      latencies << (Time.monotonic - started).total_milliseconds
+      latencies << (Time.instant - started).total_milliseconds
     end
 
     results << {

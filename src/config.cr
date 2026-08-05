@@ -4,6 +4,7 @@ module Karma
 
     property host : String = "0.0.0.0"
     property port : Int32 = 8080
+    property workers : Int32 = Fiber::ExecutionContext.default_workers_count
     property dump_dir : String = "."
     property role : String = "master"
     property restore : Bool = true
@@ -34,6 +35,7 @@ module Karma
     def load_env! : Nil
       @host = string_env("KARMA_HOST", @host)
       @port = int_env("KARMA_PORT", @port)
+      @workers = int_env("KARMA_WORKERS", @workers)
       @dump_dir = string_env("KARMA_DUMP_DIR", @dump_dir)
       @role = string_env("KARMA_ROLE", @role)
       @restore = bool_env("KARMA_RESTORE", @restore)
@@ -65,6 +67,7 @@ module Karma
     def validate! : Nil
       raise_validation("host must not be empty") if @host.empty?
       raise_validation("port must be between 1 and 65535") unless (1..65_535).includes?(@port)
+      raise_validation("workers must be greater than 0") unless @workers > 0
       raise_validation("dump_dir must not be empty") if @dump_dir.empty?
       raise_validation("role must be master or slave") unless %w[master slave].includes?(@role)
       raise_validation("wal_segment_bytes must be greater than or equal to 0") unless @wal_segment_bytes >= 0

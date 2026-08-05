@@ -2,7 +2,7 @@ require "json"
 
 module Karma
   module Wal
-    LSN_MUTEX = Mutex.new
+    LSN_MUTEX = Sync::Mutex.new
     @@current_lsn = 0_u64
     @@loaded_lsn_dir : String?
     @@wal_io : File?

@@ -1,6 +1,36 @@
 require "./spec_helper"
 
 describe Karma::State do
+  it "runs point operations on independent store branches in parallel" do
+    cluster = Karma::Cluster.new
+    context = Fiber::ExecutionContext::Parallel.new("state-spec", 2)
+    entered = Channel(UInt64).new(2)
+    release = Channel(Nil).new(2)
+    done = Channel(Nil).new(2)
+
+    [1_u64, 2_u64].each do |key|
+      context.spawn do
+        Karma::State.synchronize_point(cluster, "articles", key) do
+          entered.send(key)
+          release.receive
+        end
+        done.send(nil)
+      end
+    end
+
+    first = entered.receive
+    second = select
+    when key = entered.receive
+      key
+    when timeout(1.second)
+      raise "independent point branch was serialized after key #{first}"
+    end
+    second.should_not eq(first)
+
+    2.times { release.send(nil) }
+    2.times { done.receive }
+  end
+
   it "coordinates concurrent point writes" do
     dump_dir = File.expand_path(".spec_concurrent_commands_#{Time.local.to_unix_ms}")
     Karma.configure { |c| c.dump_dir = dump_dir }

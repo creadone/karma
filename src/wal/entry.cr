@@ -2,7 +2,7 @@ require "json"
 
 module Karma
   module Wal
-    @@entry_index_mutex = Mutex.new
+    @@entry_index_mutex = Sync::Mutex.new
     SEGMENT_INDEX_HEADER     = "KARMA_WAL_INDEX_V1"
     ENTRY_OFFSET_CACHE_FILES = 8
     @@entry_file_offsets = {} of String => Tuple(Int64, Array(Tuple(UInt64, Int64)))
@@ -57,6 +57,12 @@ module Karma
       raise Karma::Error.new("validation_error", "Field limit exceeds max size") if limit > 10_000
       raise Karma::Error.new("validation_error", "Field max_bytes must be greater than 0") if max_bytes && max_bytes <= 0
 
+      LSN_MUTEX.synchronize do
+        entries_page_after_locked(after_lsn, limit, dump_dir, max_bytes)
+      end
+    end
+
+    private def self.entries_page_after_locked(after_lsn : UInt64, limit : Int32, dump_dir : String, max_bytes : Int32?) : EntriesPage
       index_snapshot = entry_start_position(after_lsn, dump_dir)
       return EntriesPage.new([] of Entry, 0, false) if index_snapshot.nil?
       wal_files = index_snapshot[:files]

@@ -31,7 +31,7 @@ module Karma
       validate_key!(key)
       created_at = created_at_unix(directive, use_persisted_timestamp)
       directive.idempotency_created_at_unix = created_at
-      started_at = Time.monotonic
+      started_at = Time.instant
       request_fingerprint = fingerprint(directive)
       validate_external_fingerprint!(directive.fingerprint, request_fingerprint)
 
@@ -48,7 +48,7 @@ module Karma
       response = yield
       response_json = json_response(response)
       store(Record.new(key, directive.command, request_fingerprint, response_json, created_at))
-      record_write((Time.monotonic - started_at).total_milliseconds)
+      record_write((Time.instant - started_at).total_milliseconds)
       Result.new(response_json, false)
     end
 

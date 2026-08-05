@@ -77,9 +77,9 @@ end
 
 def benchmark(name : String, operations : Int32 | Int64 | UInt64, requests : Int32, &)
   latencies = [] of Float64
-  started = Time.monotonic
+  started = Time.instant
   yield latencies
-  duration_ms = (Time.monotonic - started).total_milliseconds
+  duration_ms = (Time.instant - started).total_milliseconds
   result(name, operations, requests, latencies, duration_ms)
 end
 
@@ -194,9 +194,9 @@ def indexed_page_after(after_lsn : UInt64, limit : Int32, dump_dir : String)
 end
 
 rss_kb_start = current_rss_kb
-generation_started = Time.monotonic
+generation_started = Time.instant
 wal_bytes = write_benchmark_wal(dump_dir, entries_count, payload_bytes, segment_bytes)
-generation_ms = (Time.monotonic - generation_started).total_milliseconds
+generation_ms = (Time.instant - generation_started).total_milliseconds
 rss_kb_after_generation = current_rss_kb
 wal_paths = Karma::Wal.paths(dump_dir)
 segments = Karma::Wal.segment_paths(dump_dir)
@@ -227,25 +227,25 @@ results = [] of NamedTuple(
 unless skip_linear
   results << benchmark("linear_tail_page", tail_rounds.to_i64 * tail_page_entries, tail_rounds) do |latencies|
     tail_rounds.times do
-      started = Time.monotonic
+      started = Time.instant
       scan_page_after(wal_paths, target_after_lsn, limit)
-      latencies << (Time.monotonic - started).total_milliseconds
+      latencies << (Time.instant - started).total_milliseconds
     end
   end
 end
 
 Karma::Wal.reset!
 results << benchmark("indexed_cold_tail_page", tail_page_entries, 1) do |latencies|
-  started = Time.monotonic
+  started = Time.instant
   indexed_page_after(target_after_lsn, limit, dump_dir)
-  latencies << (Time.monotonic - started).total_milliseconds
+  latencies << (Time.instant - started).total_milliseconds
 end
 
 results << benchmark("indexed_hot_tail_page", tail_rounds.to_i64 * tail_page_entries, tail_rounds) do |latencies|
   tail_rounds.times do
-    started = Time.monotonic
+    started = Time.instant
     indexed_page_after(target_after_lsn, limit, dump_dir)
-    latencies << (Time.monotonic - started).total_milliseconds
+    latencies << (Time.instant - started).total_milliseconds
   end
 end
 
@@ -255,9 +255,9 @@ unless skip_linear || skip_sequential
   results << benchmark("linear_sequential_catchup", entries_count, (entries_count + limit - 1) // limit) do |latencies|
     after_lsn = 0_u64
     while after_lsn < entries_count
-      started = Time.monotonic
+      started = Time.instant
       page = scan_page_after(wal_paths, after_lsn, limit)
-      latencies << (Time.monotonic - started).total_milliseconds
+      latencies << (Time.instant - started).total_milliseconds
       break if page[:count] == 0
 
       linear_pages += 1
@@ -274,9 +274,9 @@ unless skip_sequential
   results << benchmark("indexed_sequential_catchup", entries_count, (entries_count + limit - 1) // limit) do |latencies|
     after_lsn = 0_u64
     while after_lsn < entries_count
-      started = Time.monotonic
+      started = Time.instant
       page = indexed_page_after(after_lsn, limit, dump_dir)
-      latencies << (Time.monotonic - started).total_milliseconds
+      latencies << (Time.instant - started).total_milliseconds
       break if page[:count] == 0
 
       indexed_pages += 1
@@ -293,9 +293,9 @@ if compare_sidecar && segment_bytes > 0
   end
   Karma::Wal.reset!
   results << benchmark("indexed_cold_tail_page_without_sidecar", tail_page_entries, 1) do |latencies|
-    started = Time.monotonic
+    started = Time.instant
     indexed_page_after(target_after_lsn, limit, dump_dir)
-    latencies << (Time.monotonic - started).total_milliseconds
+    latencies << (Time.instant - started).total_milliseconds
   end
 end
 

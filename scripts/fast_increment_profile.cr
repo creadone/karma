@@ -108,7 +108,7 @@ end
 
 def benchmark_increment(operations : Int32, clients : Int32, host : String, port : Int32, keys : Int32, series : String, bucket : UInt64)
   channel = Channel(NamedTuple(latencies: Array(Float64), error: String?)).new
-  started = Time.monotonic
+  started = Time.instant
 
   clients.times do |client_index|
     spawn do
@@ -119,9 +119,9 @@ def benchmark_increment(operations : Int32, clients : Int32, host : String, port
           next unless index % clients == client_index
 
           key = (index % keys + 1).to_u64
-          request_started = Time.monotonic
+          request_started = Time.instant
           request!(socket, {v: 2, op: "counter.increment", series: series, key: key, bucket: bucket, value: 1_u64})
-          latencies << (Time.monotonic - request_started).total_milliseconds
+          latencies << (Time.instant - request_started).total_milliseconds
         end
         channel.send({latencies: latencies, error: nil})
       rescue ex
@@ -141,7 +141,7 @@ def benchmark_increment(operations : Int32, clients : Int32, host : String, port
   end
   raise errors.join("; ") unless errors.empty?
 
-  duration_ms = (Time.monotonic - started).total_milliseconds
+  duration_ms = (Time.instant - started).total_milliseconds
   sorted = all_latencies.sort
   per_second = duration_ms > 0.0 ? operations.to_f / (duration_ms / 1000.0) : 0.0
   {

@@ -4,7 +4,7 @@ module Karma
     LSN_FILE_NAME     = "karma.wal.lsn"
     SEGMENT_EXTENSION = ".segment"
     INDEX_EXTENSION   = ".idx"
-    @@paths_cache_mutex = Mutex.new
+    @@paths_cache_mutex = Sync::Mutex.new
     @@paths_cache_dir : String?
     @@paths_cache_mtime : Time?
     @@paths_cache_paths = [] of String

@@ -10,8 +10,9 @@ module Karma
 
       @fiber : Fiber?
       @stopped : Channel(Nil)?
+      @execution_context : Fiber::ExecutionContext?
 
-      def self.build?(cluster : Cluster) : Poller?
+      def self.build?(cluster : Cluster, execution_context : Fiber::ExecutionContext? = nil) : Poller?
         return nil unless Karma.config.role == "slave"
         return nil unless host = Karma.config.replication_source_host
 
@@ -21,7 +22,8 @@ module Karma
           Karma.config.replication_source_port,
           Karma.config.replication_batch_size,
           Karma.config.replication_poll_interval_ms.milliseconds,
-          Karma.config.replication_token
+          Karma.config.replication_token,
+          execution_context
         )
       end
 
@@ -32,8 +34,9 @@ module Karma
         @limit : Int32 = 1_000,
         @interval : Time::Span = 1.second,
         @token : String? = nil,
+        @execution_context : Fiber::ExecutionContext? = nil,
       )
-        @stopping = false
+        @stopping = Atomic(Bool).new(false)
         @fiber = nil
         @stopped = nil
       end
@@ -43,11 +46,12 @@ module Karma
 
         Karma::Log.info("replication.poller_start", "source=#{@host}:#{@port} limit=#{@limit}")
         @stopped = Channel(Nil).new
-        @fiber = spawn run
+        context = @execution_context
+        @fiber = context ? context.spawn(name: "karma-replication-poller") { run } : spawn(name: "karma-replication-poller") { run }
       end
 
       def stop! : Nil
-        @stopping = true
+        @stopping.set(true)
         @stopped.try(&.receive?)
         @fiber = nil
         @stopped = nil
@@ -69,14 +73,14 @@ module Karma
       end
 
       private def run : Nil
-        until @stopping
+        until @stopping.get
           begin
             poll_once
           rescue ex
             Karma::Log.error("replication.poll_failed", ex.message || ex.class.name)
           end
 
-          sleep @interval unless @stopping
+          sleep @interval unless @stopping.get
         end
         Karma::Log.info("replication.poller_stop", "source=#{@host}:#{@port}")
       ensure

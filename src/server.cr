@@ -2,17 +2,37 @@ require "./server/client_session"
 
 module Karma
   class Server
-    def initialize(@cluster : Cluster)
-      @server = TCPServer.new(Karma.config.host, Karma.config.port)
-      @server.tcp_nodelay = Karma.config.tcp_nodelay
-      @stopping = false
+    @network_context : Fiber::ExecutionContext
+    @command_context : Fiber::ExecutionContext?
+    @server : TCPServer
+
+    def initialize(
+      @cluster : Cluster,
+      network_context : Fiber::ExecutionContext? = nil,
+      command_context : Fiber::ExecutionContext? = nil,
+    )
+      if network_context
+        @network_context = network_context
+        @command_context = command_context
+      else
+        if Karma::Wal.enabled?
+          @network_context = Fiber::ExecutionContext.default
+          @command_context = Fiber::ExecutionContext::Parallel.new("karma-data", Karma.config.workers)
+        else
+          data_context = Fiber::ExecutionContext::Parallel.new("karma-data", Karma.config.workers)
+          @network_context = data_context
+          @command_context = nil
+        end
+      end
+      @server = build_listener
+      @stopping = Atomic(Bool).new(false)
       @clients = [] of TCPSocket
-      @clients_mutex = Mutex.new
+      @clients_mutex = Sync::Mutex.new
     end
 
     def handle(client : TCPSocket)
       begin
-        ClientSession.new(client, @cluster).run
+        ClientSession.new(client, @cluster, @command_context).run
       ensure
         unregister(client)
         close_client(client)
@@ -20,21 +40,39 @@ module Karma
     end
 
     def start!
+      return accept_loop if Fiber::ExecutionContext.current == @network_context
+
+      result = Channel(Exception?).new(1)
+      @network_context.spawn(name: "karma-accept") do
+        begin
+          accept_loop
+          result.send(nil)
+        rescue ex
+          result.send(ex)
+        end
+      end
+
+      if error = result.receive
+        raise error
+      end
+    end
+
+    private def accept_loop : Nil
       while client = @server.accept?
-        if @stopping
+        if @stopping.get
           close_client(client)
           next
         end
 
         register(client)
-        spawn handle(client)
+        spawn_client(client)
       end
     rescue ex
-      raise ex unless @stopping
+      raise ex unless @stopping.get
     end
 
     def stop! : Nil
-      @stopping = true
+      @stopping.set(true)
       initial_clients = active_client_count
       Karma::Log.info("server.stop_begin", "active_clients=#{initial_clients}")
 
@@ -52,8 +90,23 @@ module Karma
     end
 
     private def close_listener : Nil
+      return close_listener_in_context if Fiber::ExecutionContext.current == @network_context
+
+      done = Channel(Nil).new(1)
+      @network_context.spawn(name: "karma-close-listener") do
+        close_listener_in_context
+        done.send(nil)
+      end
+      done.receive
+    end
+
+    private def spawn_client(client : TCPSocket) : Nil
+      @network_context.spawn(name: "karma-client") { handle(client) }
+    end
+
+    private def close_listener_in_context : Nil
       @server.close
-    rescue
+    rescue IO::Error
     end
 
     private def register(client : TCPSocket) : Nil
@@ -77,9 +130,9 @@ module Karma
     end
 
     private def drain_clients(timeout : Time::Span) : Bool
-      deadline = Time.monotonic + timeout
+      deadline = Time.instant + timeout
       until active_client_count == 0
-        return false if timeout <= Time::Span.zero || Time.monotonic >= deadline
+        return false if timeout <= Time::Span.zero || Time.instant >= deadline
 
         sleep 10.milliseconds
       end
@@ -88,12 +141,40 @@ module Karma
     end
 
     private def close_active_clients : Nil
-      active_clients.each { |client| close_client(client) }
+      clients = active_clients
+      return clients.each { |client| close_client(client) } if Fiber::ExecutionContext.current == @network_context
+
+      done = Channel(Nil).new(1)
+      @network_context.spawn(name: "karma-close-clients") do
+        clients.each { |client| close_client(client) }
+        done.send(nil)
+      end
+      done.receive
     end
 
     private def close_client(client : TCPSocket) : Nil
       client.close
     rescue
+    end
+
+    private def build_listener : TCPServer
+      result = Channel(TCPServer | Exception).new(1)
+      @network_context.spawn(name: "karma-listener") do
+        begin
+          server = TCPServer.new(Karma.config.host, Karma.config.port)
+          server.tcp_nodelay = Karma.config.tcp_nodelay
+          result.send(server)
+        rescue ex
+          result.send(ex)
+        end
+      end
+
+      case value = result.receive
+      in TCPServer
+        value
+      in Exception
+        raise value
+      end
     end
   end
 end

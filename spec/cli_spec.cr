@@ -3,6 +3,7 @@ require "./spec_helper"
 CLI_ENV_KEYS = %w[
   KARMA_HOST
   KARMA_PORT
+  KARMA_WORKERS
   KARMA_DUMP_DIR
   KARMA_ROLE
   KARMA_RESTORE
@@ -39,6 +40,7 @@ describe Karma::Cli do
     Karma.configure do |c|
       c.host = "0.0.0.0"
       c.port = 8080
+      c.workers = 1
       c.role = "master"
       c.restore = true
       c.tcp_nodelay = true
@@ -65,6 +67,7 @@ describe Karma::Cli do
     Karma::Cli.parse!([
       "--bind=127.0.0.1",
       "--port=9090",
+      "--workers=4",
       "--directory=/tmp/karma-test",
       "--role=slave",
       "--restore=false",
@@ -93,6 +96,7 @@ describe Karma::Cli do
 
     Karma.config.host.should eq("127.0.0.1")
     Karma.config.port.should eq(9090)
+    Karma.config.workers.should eq(4)
     Karma.config.dump_dir.should eq("/tmp/karma-test")
     Karma.config.role.should eq("slave")
     Karma.config.restore.should be_false
@@ -121,6 +125,7 @@ describe Karma::Cli do
     Karma.configure do |c|
       c.host = "0.0.0.0"
       c.port = 8080
+      c.workers = 1
       c.dump_dir = "."
       c.role = "master"
       c.restore = true
@@ -153,6 +158,7 @@ describe Karma::Cli do
     Karma.configure do |c|
       c.host = "0.0.0.0"
       c.port = 8080
+      c.workers = 1
       c.dump_dir = "."
       c.role = "master"
       c.restore = true
@@ -181,6 +187,7 @@ describe Karma::Cli do
 
     ENV["KARMA_HOST"] = "127.0.0.1"
     ENV["KARMA_PORT"] = "7000"
+    ENV["KARMA_WORKERS"] = "6"
     ENV["KARMA_DUMP_DIR"] = "/var/lib/karma"
     ENV["KARMA_ROLE"] = "slave"
     ENV["KARMA_RESTORE"] = "false"
@@ -210,6 +217,7 @@ describe Karma::Cli do
 
     Karma.config.host.should eq("127.0.0.1")
     Karma.config.port.should eq(7001)
+    Karma.config.workers.should eq(6)
     Karma.config.dump_dir.should eq("/var/lib/karma")
     Karma.config.role.should eq("slave")
     Karma.config.restore.should be_false
@@ -239,6 +247,7 @@ describe Karma::Cli do
     Karma.configure do |c|
       c.host = "0.0.0.0"
       c.port = 8080
+      c.workers = 1
       c.dump_dir = "."
       c.role = "master"
       c.restore = true
@@ -292,6 +301,7 @@ describe Karma::Cli do
     Karma.configure do |c|
       c.host = "0.0.0.0"
       c.port = 8080
+      c.workers = 1
       c.dump_dir = "."
       c.role = "master"
       c.restore = true

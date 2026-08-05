@@ -1,5 +1,5 @@
 name: karma
-version: 1.0.1
+version: 1.1.0
 
 authors:
   - Sergey Fedorov <creadone@gmail.com>
@@ -8,7 +8,7 @@ targets:
   karma:
     main: src/main.cr
 
-crystal: 1.17.1
+crystal: 1.21.0
 
 license: MIT
 

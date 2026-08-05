@@ -9,8 +9,8 @@ audience:
   - sre
   - ai-agent
 status: active
-version: 1.0.1
-last_reviewed: 2026-06-06
+version: 1.1.0
+last_reviewed: 2026-08-05
 source_of_truth:
   - README.ru.md
   - shard.yml
@@ -42,7 +42,7 @@ Karma сейчас проектируется под один основной �
 
 Требования:
 
-* Crystal 1.17.1;
+* Crystal 1.21.0;
 * Shards;
 * Ruby, если нужно менять Ruby-клиент;
 * локальная возможность открыть TCP-порт, если нужно запускать сетевые тесты.
@@ -114,12 +114,12 @@ env CRYSTAL_CACHE_DIR=.crystal-cache-spec crystal spec
 | --- | --- |
 | `src/main.cr` | Точка входа CLI. |
 | `src/config.cr` | Конфигурация, переменные окружения и валидация параметров запуска. |
-| `src/runtime.cr` | Сборка runtime: восстановление, bootstrap ведомого узла, сервер, poller репликации. |
+| `src/runtime.cr`, `src/execution_contexts.cr` | Сборка runtime и владение network, data и replication Execution Contexts. |
 | `src/server.cr`, `src/server/client_session.cr` | TCP-сервер, сессия клиента, чтение строк JSON и запись ответов. |
 | `src/command.cr` | Главный pipeline обработки запроса и быстрый путь для горячих команд. |
 | `src/commands/` | Парсер v2, валидация, registry и обработчики команд. |
 | `src/cluster.cr`, `src/cluster/` | In-memory состояние лимитов поверх `Karma::BucketedCounter::Store`. |
-| `src/state.cr` | Синхронизация реестра лимитов, per-series блокировки и эксклюзивные операции. |
+| `src/state.cr` | Writer-priority barrier, branch-sharded point locks и синхронизация реестра лимитов. |
 | `src/wal/` | Запись, сегментация, LSN, replay и постраничное чтение WAL. |
 | `src/backup/` | Снимки состояния, metadata, проверка восстановления. |
 | `src/idempotency/` | Идемпотентные записи и committed ingest streams. |
@@ -140,6 +140,7 @@ JSON с envelope v2.
 ```text
 TCP client
   -> ClientSession читает строку
+  -> Parallel data Execution Context выполняет команду
   -> Commands.call проверяет размер и JSON
   -> require_v2_request! требует v=2
   -> fast_path обрабатывает горячие counter.increment/counter.sum без лишнего parse
@@ -150,6 +151,20 @@ TCP client
   -> apply пишет WAL, выполняет идемпотентность и меняет Cluster
   -> Protocol.success/error возвращает v2 envelope
 ```
+
+Runtime использует явные Execution Contexts Crystal 1.21:
+
+* `Parallel` data context с максимумом `KARMA_WORKERS` выполняет TCP-сессии и
+  команды, которым безопасен параллельный scheduler;
+* при включенном WAL point-команды остаются в стабильном network context, а
+  остальные команды передаются data context без передачи туда сокета;
+* WAL writer работает в `Isolated` context, поэтому `flush`/`fsync` не блокируют
+  сетевой scheduler;
+* replication poller работает в отдельном `Concurrent` context.
+
+Не передавайте один `TCPSocket` между context после начала чтения: socket fiber
+должен оставаться в своем network/data context. Между context передаются только
+immutable-команды, результаты и WAL jobs через `Channel`.
 
 Важные свойства pipeline:
 
@@ -193,14 +208,19 @@ Karma хранит все лимиты в памяти в `Cluster`.
 
 Синхронизация устроена так:
 
-* `State.synchronize` - эксклюзивная секция для глобальных операций;
-* `State.synchronize_series(series)` - shared-вход плюс lock конкретного
-  лимита;
+* `State.synchronize` - writer-priority эксклюзивная секция для глобальных и
+  multi-key мутаций;
+* `State.synchronize_point` - shared-вход плюс lock ветки Store, выбранной по
+  `key % branches_num`;
+* `State.synchronize_points` захватывает несколько веток в стабильном порядке;
+* `State.synchronize_series_branches` захватывает все ветки одного лимита;
 * `State.synchronize_registry` - защита реестра лимитов.
 
 Практические правила:
 
-* Для операции над одним лимитом предпочитайте `synchronize_series`.
+* Для point-операции предпочитайте `synchronize_point`.
+* Для multi-key чтения используйте `synchronize_points`, чтобы не получить
+  инверсию порядка locks.
 * Для создания лимита через быстрый путь используйте registry lock.
 * Для snapshot, restore-like и других глобальных операций используйте
   эксклюзивную секцию.
@@ -439,6 +459,7 @@ TCP-профиль:
 crystal build --release scripts/tcp_load_test.cr -o bin/karma_tcp_load_test
 bin/karma_tcp_load_test \
   --clients=4 \
+  --workers=4 \
   --wal=true \
   --wal-fsync=false \
   --wal-batch-size=1024 \
@@ -454,6 +475,26 @@ throughput вместе с p95 latency. Локальная матрица от 1
 0.2088 мс при `0us`, но около 12 031 оп/с и p95 0.4113 мс уже при `50us`.
 Поэтому не увеличивайте `wal_batch_wait_microseconds` для горячего пути расхода
 лимитов без production-like проверки.
+
+Контрольное сравнение архитектуры до и после перехода на Execution Contexts от
+5 августа 2026 выполнено на macOS arm64, Crystal 1.21.0, 16 TCP-клиентах,
+10 000 ключах, 100 000 point-запросах и `--workers=4`. Числа ниже - среднее
+трех последовательных запусков одного release-бинарника для каждой версии:
+
+| Режим | Операция | Было, оп/с | Стало, оп/с | Изменение | p95 было | p95 стало |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| WAL off | `counter.increment` | 37 138 | 51 618 | +39.0% | 0.659 ms | 0.495 ms |
+| WAL off | `counter.sum` | 36 740 | 52 447 | +42.8% | 0.646 ms | 0.485 ms |
+| WAL on, fsync off | `counter.increment` | 31 096 | 35 645 | +14.6% | 0.691 ms | 0.624 ms |
+| WAL on, fsync off | `counter.sum` | 39 867 | 38 057 | -4.5% | 0.616 ms | 0.610 ms |
+| WAL on, fsync on | `counter.increment` | 29 120 | 31 970 | +9.8% | 0.716 ms | 0.657 ms |
+| WAL on, fsync on | `counter.sum` | 40 208 | 39 808 | -1.0% | 0.589 ms | 0.594 ms |
+
+WAL-off `counter.batch_sum` в этой же серии вырос с 899 011 до 1 112 586
+элементов/с (+23.8%). При включенном WAL результат остался близким:
+1 017 684 против 1 055 071 элементов/с (+3.7%). Регрессия одиночного WAL-on
+чтения оставлена явно видимой: это цена безопасного разделения network, data и
+isolated WAL contexts, а не скрытый выигрыш в другой метрике.
 
 WAL paging и sidecar-index:
 

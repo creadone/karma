@@ -39,7 +39,7 @@ Not a fit:
 
 Requirements:
 
-* Crystal 1.17.1
+* Crystal 1.21.0
 * Shards
 
 Build and run a local node:
@@ -326,6 +326,7 @@ Common startup options:
 | --- | --- | ---: | --- |
 | `--bind=host` | `KARMA_HOST` | `0.0.0.0` | Address to listen on. |
 | `--port=port` | `KARMA_PORT` | `8080` | TCP port. |
+| `--workers=count` | `KARMA_WORKERS` | logical CPUs | Maximum parallelism for the data execution context. |
 | `--directory=path` | `KARMA_DUMP_DIR` | `.` | Directory for snapshots, WAL, and metadata. |
 | `--role=master\|slave` | `KARMA_ROLE` | `master` | Node role. |
 | `--restore=true\|false` | `KARMA_RESTORE` | `true` | Restore snapshots and replay WAL on startup. |
@@ -381,6 +382,10 @@ promises.
 
 Recent local checks showed:
 
+* the Crystal 1.21 Execution Context architecture with `--workers=4` improved
+  WAL-off point throughput by 39.0% for increments and 42.8% for sums in a
+  three-run comparison with 16 TCP clients; the full matrix, including WAL
+  tradeoffs, is documented in the [developer guide](docs/development.ru.md#нагрузочные-проверки);
 * in-process single reads and writes in the hundreds of thousands of ops/sec
   with WAL off;
 * batched add and batched sum paths above one million items or keys per second
@@ -423,7 +428,7 @@ Do not commit generated runtime data such as `.crystal-cache-*`, `.karma-data`,
 
 ## Support and status
 
-Current shard version: 1.0.1.
+Current shard version: 1.1.0.
 
 The supported public API is protocol v2. Legacy/v1 requests are intentionally
 not supported in Karma 1.0.

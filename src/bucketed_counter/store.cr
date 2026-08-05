@@ -2,10 +2,12 @@ module Karma::BucketedCounter
   class Store
     include MessagePack::Serializable
 
+    DEFAULT_BRANCHES = 9_u32
+
     getter branches = [] of Hash(UInt64, Karma::BucketedCounter::Counter)
     getter branches_num : UInt32
 
-    def initialize(@branches_num = 9)
+    def initialize(@branches_num = DEFAULT_BRANCHES)
       @branches = Array.new(@branches_num) do
         Hash(UInt64, Karma::BucketedCounter::Counter).new
       end

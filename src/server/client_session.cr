@@ -1,6 +1,10 @@
 module Karma
   class ClientSession(Client)
-    def initialize(@client : Client, @cluster : Cluster)
+    def initialize(
+      @client : Client,
+      @cluster : Cluster,
+      @command_context : Fiber::ExecutionContext? = nil,
+    )
     end
 
     def run : Nil
@@ -12,7 +16,7 @@ module Karma
           break
         end
 
-        if answer = Commands.call(message, @cluster)
+        if answer = execute(message)
           write_line(answer)
         end
       end
@@ -25,6 +29,24 @@ module Karma
     private def configure_timeouts : Nil
       @client.read_timeout = Karma.config.read_timeout_seconds.seconds if Karma.config.read_timeout_seconds > 0
       @client.write_timeout = Karma.config.write_timeout_seconds.seconds if Karma.config.write_timeout_seconds > 0
+    end
+
+    private def execute(message : String) : String
+      context = @command_context
+      return Commands.call(message, @cluster) if context.nil? || direct_point_command?(message)
+
+      result = Channel(String).new(1)
+      context.spawn(name: "karma-command") do
+        result.send(Commands.call(message, @cluster))
+      end
+      result.receive
+    end
+
+    private def direct_point_command?(message : String) : Bool
+      message.includes?(%q("op":"counter.increment")) ||
+        message.includes?(%q("op":"series.increment")) ||
+        message.includes?(%q("op":"counter.sum")) ||
+        message.includes?(%q("op":"series.sum"))
     end
 
     private def write_line(message : String) : Nil

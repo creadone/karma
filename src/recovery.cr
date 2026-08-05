@@ -4,7 +4,7 @@ require "random/secure"
 module Karma
   module Recovery
     FILE_NAME = "recovery.json"
-    MUTEX     = Mutex.new
+    MUTEX     = Sync::Mutex.new
 
     struct Checkpoint
       include JSON::Serializable

@@ -1,6 +1,6 @@
 module Karma
   module Ingest
-    @@metrics_mutex = Mutex.new
+    @@metrics_mutex = Sync::Mutex.new
     @@chunks_applied = 0_i64
     @@chunks_skipped = 0_i64
     @@chunks_rejected = 0_i64

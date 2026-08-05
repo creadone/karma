@@ -1,7 +1,7 @@
 module Karma
   module Operations
-    STARTED_AT    = Time.monotonic
-    METRICS_MUTEX = Mutex.new
+    STARTED_AT    = Time.instant
+    METRICS_MUTEX = Sync::Mutex.new
     @@command_count = 0_i64
     @@error_count = 0_i64
     @@query_timeout_count = 0_i64
@@ -79,7 +79,7 @@ module Karma
     end
 
     private def self.uptime_seconds : Float64
-      (Time.monotonic - STARTED_AT).total_seconds
+      STARTED_AT.elapsed.total_seconds
     end
 
     private def self.wal_bytes : Int64

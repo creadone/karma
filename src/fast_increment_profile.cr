@@ -81,7 +81,7 @@ module Karma
         "wal_writer_batch_entries",
       ]
 
-      @@mutex = Mutex.new
+      @@mutex = Sync::Mutex.new
       @@timers = {} of String => TimerStat
       @@sizes = {} of String => SizeStat
 
@@ -96,8 +96,8 @@ module Karma
         end
       end
 
-      def self.elapsed_ns(started_at : Time::Span) : Int64
-        (Time.monotonic - started_at).total_nanoseconds.to_i64
+      def self.elapsed_ns(started_at : Time::Instant) : Int64
+        (Time.instant - started_at).total_nanoseconds.to_i64
       end
 
       def self.record_timer(name : String, ns : Int64) : Nil
@@ -151,7 +151,7 @@ module Karma
       def self.reset : Nil
       end
 
-      def self.elapsed_ns(started_at : Time::Span) : Int64
+      def self.elapsed_ns(started_at : Time::Instant) : Int64
         0_i64
       end
 

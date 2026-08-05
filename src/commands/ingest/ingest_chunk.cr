@@ -2,7 +2,7 @@ module Karma
   module Commands
     module IngestChunk
       def self.call(directive, cluster)
-        started_at = Time.monotonic
+        started_at = Time.instant
         stream_id = directive.stream_id.not_nil!
         chunk_seq = directive.chunk_seq.not_nil!
         fingerprint = Karma::Idempotency.fingerprint(directive)
@@ -40,8 +40,8 @@ module Karma
         }
       end
 
-      private def self.elapsed_ms(started_at : Time::Span) : Float64
-        (Time.monotonic - started_at).total_milliseconds
+      private def self.elapsed_ms(started_at : Time::Instant) : Float64
+        (Time.instant - started_at).total_milliseconds
       end
 
       private def self.apply_items(stream : Karma::Ingest::Stream, cluster, series_name : String, items : Array(Array(UInt64)))

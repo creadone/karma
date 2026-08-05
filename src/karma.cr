@@ -1,8 +1,11 @@
 require "socket"
+require "sync/condition_variable"
+require "sync/mutex"
 
 require "./version"
 require "./error"
 require "./config"
+require "./execution_contexts"
 require "./protocol"
 require "./time_series"
 require "./bucketed_counter"
